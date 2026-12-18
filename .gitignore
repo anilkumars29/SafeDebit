@@ -40,7 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# keep the template, never the real keys
-!.env.example
 .vercel
 .env*
+
+# keep the template, never the real keys
+!.env.example
