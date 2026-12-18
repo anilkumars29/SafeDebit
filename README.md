@@ -1,0 +1,65 @@
+# SafeDebit
+
+Prototype for the **Paytm Build for India AI Hackathon** (Bengaluru).
+
+SafeDebit predicts upcoming EMIs, SIPs, premiums and bills, keeps that money in a wallet reserve so AutoPays never bounce, checks whether a new AutoPay is affordable, and offers a small Paytm Postpaid "bridge" when money falls short. AI handles prediction and voice; deterministic code handles all money math.
+
+| Route    | What it is                                                     |
+| -------- | -------------------------------------------------------------- |
+| `/app`   | Phone app (iPhone PWA, mobile-first)                           |
+| `/panel` | Laptop control panel (projector view), drives the phone live |
+
+Panel and phone stay in sync through **Supabase Realtime** (`sim_state` and `sim_events` tables).
+
+## Project layout
+
+```
+app/app        phone route (PWA meta, viewport, safe areas)
+app/panel      control panel route
+app/manifest.ts
+components/phone   phone UI (HomeScreen is a placeholder, will be replaced by the Stitch design)
+components/panel   control panel UI
+lib/supabase   client, realtime hook, sim_state/sim_events helpers
+lib/sim        scenario engine          (later phase)
+lib/engine     money engine (no AI)     (later phase)
+lib/ai         prediction + voice       (later phase)
+lib/audio.ts   iPhone audio unlock
+public/sw.js   service worker
+supabase/schema.sql
+scripts/make-icons.mjs   regenerates the placeholder "SD" icons
+```
+
+## Run locally (PowerShell)
+
+```powershell
+cd SafeDebit
+npm install
+Copy-Item .env.example .env.local   # then fill in your Supabase URL + anon key
+npm run dev
+```
+
+Open http://localhost:3000/panel and http://localhost:3000/app.
+To try it on your iPhone on the same Wi-Fi, use `npm run dev -- -H 0.0.0.0` and open `http://<laptop-ip>:3000/app`. Installing as a PWA and the service worker need HTTPS, so use the Vercel URL for that.
+
+### Supabase
+
+Run `supabase/schema.sql` once in **Supabase Dashboard → SQL Editor → New query → Run**. It creates the tables, seeds the single `sim_state` row, enables Realtime on both tables and adds **demo-only** open RLS policies.
+
+## Deploy (Vercel CLI only, no Git integration)
+
+```powershell
+npx vercel login                 # once
+npx vercel link                  # once: creates/links the project
+npx vercel env add NEXT_PUBLIC_SUPABASE_URL production
+npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY production
+npx vercel --prod                # deploy to production
+```
+
+Re-deploy any time with `npx vercel --prod`.
+
+## Install on iPhone
+
+1. Open **Safari** (it must be Safari) and go to `https://<your-vercel-url>/app`.
+2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
+3. Launch **SafeDebit** from the home screen. It opens full screen with no browser bar.
+4. Tap **Turn on voice alerts** once per launch (iOS blocks sound until you tap).
