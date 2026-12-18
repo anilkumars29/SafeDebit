@@ -4,6 +4,18 @@ export type SimState = {
   scenario_id: string | null;
   sim_date: string; // YYYY-MM-DD
   updated_at: string;
+  /** Phase 3 (supabase/phase3.sql); absent until that SQL has been run */
+  safedebit_on?: boolean;
+  decision_mode?: "ask" | "auto";
+};
+
+export type SimDecision = {
+  id: number;
+  scenario_key: string;
+  sim_date: string;
+  decision_type: string;
+  value: "accept" | "decline";
+  created_at: string;
 };
 
 export type SimEvent<P = Record<string, unknown>> = {

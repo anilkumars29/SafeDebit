@@ -9,7 +9,9 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "cohort": "tsx scripts/cohort.ts"
+    "cohort": "tsx scripts/cohort.ts",
+    "impact": "tsx scripts/impact.ts",
+    "report": "tsx scripts/report.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

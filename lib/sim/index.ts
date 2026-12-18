@@ -7,10 +7,16 @@
 // A scenario ref is "<scenarioId>@<YYYY-MM>", pinning the demo month so the
 // world doesn't shift when the real calendar month changes mid-demo.
 
-import { addDays, currentMonthIST, firstDay, type ISODate, type YearMonth } from "./dates";
+import { addDays, currentMonthIST, dateIn, firstDay, type ISODate, type YearMonth } from "./dates";
 import { runWorld } from "./engine";
 import { isScenarioId, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
 import type { Mandate, MandateExecution, PendingRefund, Persona, SimEventRecord, Transaction, WorldRun } from "./types";
+import { RuleForecaster, type Forecaster } from "../engine/forecast";
+import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type OnRun, type Offer } from "../engine/simulateOn";
+import type { SdEvent } from "../engine/risk";
+import type { Bridge } from "../engine/bridge";
+
+export type { DecisionMode, DecisionValue, DueStatus, OnRun, Offer, SdEvent, Bridge };
 
 export * from "./types";
 export { SCENARIOS, SCENARIO_IDS, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
@@ -52,6 +58,38 @@ export function runScenario(id: ScenarioId, demoMonth: YearMonth): ScenarioRun {
   return hit;
 }
 
+// ---------------------------------------------------------------------------
+// SafeDebit ON
+// ---------------------------------------------------------------------------
+
+export type Mode = "off" | "on";
+export type SimOptions = {
+  decisions?: Record<string, DecisionValue>;
+  decisionMode?: DecisionMode;
+  forecaster?: Forecaster;
+};
+
+const onCache = new Map<string, OnRun>();
+const defaultForecaster = new RuleForecaster();
+
+export function optInDate(id: ScenarioId, demoMonth: YearMonth) {
+  return dateIn(demoMonth, SCENARIO_BY_ID[id].optInDay ?? 1);
+}
+
+export function runScenarioOn(id: ScenarioId, demoMonth: YearMonth, opts: SimOptions = {}): OnRun {
+  const forecaster = opts.forecaster ?? defaultForecaster;
+  const decisions = opts.decisions ?? {};
+  const key = `${id}@${demoMonth}|${forecaster.name}|${opts.decisionMode ?? "auto"}|${JSON.stringify(Object.entries(decisions).sort())}`;
+  let hit = onCache.get(key);
+  if (!hit) {
+    const { run } = runScenario(id, demoMonth);
+    hit = runOn(run.spec, run, { optInDate: optInDate(id, demoMonth), forecaster, decisions, decisionMode: opts.decisionMode ?? "auto" });
+    if (onCache.size > 200) onCache.clear();
+    onCache.set(key, hit);
+  }
+  return hit;
+}
+
 export type UpcomingDue = {
   mandate: Mandate;
   date: ISODate;
@@ -59,6 +97,27 @@ export type UpcomingDue = {
   amount: number;
   estimated: boolean;
   retry: boolean;
+  /** SafeDebit ON only */
+  status?: DueStatus["status"];
+  shortfall?: number;
+  needsApproval?: boolean;
+};
+
+export type SafeDebitView = {
+  optInDate: ISODate;
+  active: boolean;
+  reserve: number;
+  spendable: number;
+  target: number;
+  promisedThisMonth: number;
+  events: SdEvent[]; // up to and including simDate
+  eventsToday: SdEvent[];
+  offersToday: Offer[];
+  /** offers the phone must answer (ask mode); the simulation waits on these */
+  waitingFor: Offer[];
+  haltedAt?: ISODate;
+  bridges: Bridge[];
+  spendHeldBack: number; // up to simDate
 };
 
 export type RefundStatus = PendingRefund & { status: "not_started" | "pending" | "landed" };
@@ -79,14 +138,23 @@ export type SimView = {
   events: SimEventRecord[]; // up to and including simDate
   eventsToday: SimEventRecord[];
   horizon: { start: ISODate; end: ISODate };
+  mode: Mode;
+  run: WorldRun | OnRun;
+  safedebit?: SafeDebitView;
 };
 
-/** Full state for one user on one date. `scenario` may be an id or an "id@YYYY-MM" ref. */
-export function simulate(scenario: string, simDate: ISODate): SimView {
+/**
+ * Full state for one user on one date, in the world without (off) or with (on) SafeDebit.
+ * `scenario` may be an id or an "id@YYYY-MM" ref.
+ */
+export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off", opts: SimOptions = {}): SimView {
   const { id, demoMonth } = parseScenarioRef(scenario);
   const sr = runScenario(id, demoMonth);
-  const { run, horizon } = sr;
-  const date = simDate < run.spec.start ? run.spec.start : simDate > run.spec.end ? run.spec.end : simDate;
+  const { horizon } = sr;
+  const onRun: OnRun | null = mode === "on" ? runScenarioOn(id, demoMonth, opts) : null;
+  const run: WorldRun | OnRun = onRun ?? sr.run;
+  const lastSimulated = run.days[run.days.length - 1].date;
+  const date = simDate < run.spec.start ? run.spec.start : simDate > lastSimulated ? lastSimulated : simDate;
 
   const day = run.days.find((d) => d.date === date)!;
   const transactions = run.transactions.filter((t) => t.date <= date);
@@ -111,7 +179,42 @@ export function simulate(scenario: string, simDate: ISODate): SimView {
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date) || a.mandate.priority - b.mandate.priority);
 
+  let safedebit: SafeDebitView | undefined;
+  if (onRun) {
+    const run = onRun;
+    const snap = run.daily[date];
+    const active = date >= run.optInDate;
+    if (active && snap) {
+      // statuses from the engine's own projection for this day
+      upcoming.length = 0;
+      for (const s of snap.statuses) {
+        if (s.date <= date || s.date > until) continue;
+        const m = mandates.get(s.mandateId);
+        if (!m) continue;
+        upcoming.push({ mandate: m, date: s.date, amount: s.amount, estimated: m.amount.kind === "variable", retry: s.retry, status: s.status, shortfall: s.shortfall, needsApproval: s.needsApproval });
+      }
+    }
+    safedebit = {
+      optInDate: run.optInDate,
+      active,
+      reserve: day.reserve ?? 0,
+      spendable: day.spendable ?? 0,
+      target: snap?.target ?? 0,
+      promisedThisMonth: snap?.promisedThisMonth ?? 0,
+      events: run.sdEvents.filter((e) => e.date <= date),
+      eventsToday: run.sdEvents.filter((e) => e.date === date),
+      offersToday: run.offers.filter((o) => o.date === date),
+      waitingFor: run.waitingFor,
+      haltedAt: run.haltedAt,
+      bridges: run.bridges.filter((b) => (b.usedOn ?? b.offeredOn) <= date),
+      spendHeldBack: Object.entries(run.spendHeldBack).filter(([d]) => d <= date).reduce((s, [, v]) => s + v, 0),
+    };
+  }
+
   return {
+    mode,
+    run,
+    safedebit,
     scenario: sr.scenario,
     persona: run.spec.persona,
     demoMonth,

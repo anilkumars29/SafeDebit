@@ -1,0 +1,65 @@
+{
+  "forecaster": "rule",
+  "generatedAt": "2026-12-18T19:47:01.200Z",
+  "users": 200,
+  "window": "month 2 to month 9 of each user (opt-in on the 1st of month 2)",
+  "firstAttemptFailureRate": {
+    "off": 9,
+    "on": 0.8
+  },
+  "firstAttemptFailures": {
+    "off": 421,
+    "on": 36,
+    "attemptsOff": 4692,
+    "attemptsOn": 4669
+  },
+  "emiOrInsuranceFailures": {
+    "off": 218,
+    "on": 19
+  },
+  "bounceChargesPaid": {
+    "off": 350000,
+    "on": 25000
+  },
+  "bridges": {
+    "offered": 39,
+    "used": 17,
+    "repaidOnTime": 17,
+    "refusedByRules": 16,
+    "feesPaid": 833
+  },
+  "failuresAvoided": {
+    "byReserve": 358,
+    "byPriorityPlan": 46,
+    "byBridge": 7,
+    "stillFailed": 10
+  },
+  "newFailuresInOn": 22,
+  "spendHeldBack": 2210090,
+  "handPaidTransfersFailed": {
+    "off": 357,
+    "on": 331
+  },
+  "byArchetype": {
+    "salaried": {
+      "users": 82,
+      "failureRateOff": 5.8,
+      "failureRateOn": 0
+    },
+    "salaried_hand_rent": {
+      "users": 53,
+      "failureRateOff": 7.7,
+      "failureRateOn": 0
+    },
+    "gig_weekly": {
+      "users": 36,
+      "failureRateOff": 16.7,
+      "failureRateOn": 0.4
+    },
+    "shop_owner": {
+      "users": 29,
+      "failureRateOff": 13.4,
+      "failureRateOn": 5.4
+    }
+  }
+}

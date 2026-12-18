@@ -325,7 +325,7 @@ export function runWorld(spec: WorldSpec): WorldRun {
       }
     }
 
-    days.push({ date: d, open, close: bal, credits: cr, debits: db, failures: fails });
+    days.push({ date: d, open, close: bal, credits: cr, debits: db, failures: fails, pending: pendingCharges });
   }
 
   const events = spec.events.filter((e) => e.date >= spec.start && e.date <= spec.end);

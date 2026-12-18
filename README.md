@@ -72,3 +72,13 @@ Re-deploy any time with `npx vercel --prod`.
 2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
 3. Launch **SafeDebit** from the home screen. It opens full screen with no browser bar.
 4. Tap **Turn on voice alerts** once per launch (iOS blocks sound until you tap).
+
+## Money engine (Phase 3): SafeDebit ON
+
+All money decisions are plain deterministic code in `lib/engine` (no AI); every limit lives in `lib/engine/config.ts`. Regulatory numbers there are illustrative and must be checked against the latest RBI rules.
+
+- `simulate(scenario, date, "off" | "on")`: the ON world copies OFF exactly until the user switches SafeDebit on, then AutoPays run from a wallet reserve that is topped up when income lands (never below a ₹2,000 living floor)
+- `Forecaster` interface (`lib/engine/forecast.ts`); `RuleForecaster` only knows declared mandates and the usual pay day. Phase 4 plugs in the AI forecaster
+- Least-damage plan (pause SIP/subscription, move a date), a small Postpaid bridge (pays the biller directly, ₹49 illustrative fee, repaid from the next income, Key Fact Statement), and a safe-EMI check for new AutoPays
+- Run `supabase/phase3.sql` once to enable the OFF/ON switch and phone decisions (`sim_decisions`)
+- `npm run report` prints OFF vs ON per scenario; `npm run impact` runs the 200-user cohort and writes `data/results/phase3_rule_forecaster.json`

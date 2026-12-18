@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase, isSupabaseConfigured } from "./client";
-import type { ConnectionStatus, SimEvent, SimState } from "./types";
+import type { ConnectionStatus, SimDecision, SimEvent, SimState } from "./types";
 
 const STATE_ID = 1;
 
@@ -35,6 +35,8 @@ export function useSimulation(onEvent?: (e: SimEvent) => void) {
         setState(data as SimState);
       }
     };
+
+    load(); // don't depend on the socket: show state even if Realtime is slow or blocked
 
     const channel = sb
       .channel("sim")
@@ -88,6 +90,59 @@ export async function setScenario(scenarioRef: string, date: string) {
   if (!sb) throw new Error("Supabase is not configured");
   const { error } = await sb.from("sim_state").update({ scenario_id: scenarioRef, sim_date: date }).eq("id", STATE_ID);
   if (error) throw error;
+}
+
+export async function setSimFlags(flags: { safedebit_on?: boolean; decision_mode?: "ask" | "auto" }) {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase is not configured");
+  const { error } = await sb.from("sim_state").update(flags).eq("id", STATE_ID);
+  if (error) throw new Error(/column/i.test(error.message) ? "Run supabase/phase3.sql in the Supabase SQL editor first." : error.message);
+}
+
+export async function recordDecision(scenarioKey: string, simDate: string, decisionType: string, value: "accept" | "decline") {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase is not configured");
+  const { error } = await sb.from("sim_decisions").insert({ scenario_key: scenarioKey, sim_date: simDate, decision_type: decisionType, value });
+  if (error) throw new Error(/relation|does not exist|schema cache/i.test(error.message) ? "Run supabase/phase3.sql in the Supabase SQL editor first." : error.message);
+}
+
+export async function clearDecisions(scenarioKey: string) {
+  const sb = getSupabase();
+  if (!sb) return;
+  await sb.from("sim_decisions").delete().eq("scenario_key", scenarioKey); // best effort (table may not exist yet)
+}
+
+/** Latest decision per offer key for a scenario, kept live via Realtime. */
+export function useDecisions(scenarioKey: string | null) {
+  const [rows, setRows] = useState<SimDecision[]>([]);
+
+  useEffect(() => {
+    const sb = getSupabase();
+    if (!sb || !scenarioKey) return;
+    let cancelled = false;
+    const load = async () => {
+      const { data } = await sb.from("sim_decisions").select("*").eq("scenario_key", scenarioKey).order("created_at", { ascending: true });
+      if (!cancelled) setRows((data ?? []) as SimDecision[]);
+    };
+    load();
+    const channel = sb
+      .channel(`decisions:${scenarioKey}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sim_decisions" }, () => load())
+      .subscribe();
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      sb.removeChannel(channel);
+    };
+  }, [scenarioKey]);
+
+  return useMemo(() => {
+    const out: Record<string, "accept" | "decline"> = {};
+    for (const r of rows) if (r.scenario_key === scenarioKey) out[r.decision_type] = r.value;
+    return out;
+  }, [rows, scenarioKey]);
 }
 
 export async function emitEvent(type: string, payload: Record<string, unknown> = {}) {

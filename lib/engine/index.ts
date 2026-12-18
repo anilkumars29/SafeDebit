@@ -1,3 +1,10 @@
-// Money engine (later phase): deterministic, AI-free math for reserves,
-// affordability checks and Postpaid bridge sizing. All amounts in paise (integers).
-export {};
+// Money engine: plain deterministic code, no AI.
+export * from "./config";
+export * from "./forecast";
+export * from "./wallet";
+export * from "./priority";
+export * from "./risk";
+export * from "./bridge";
+export * from "./affordability";
+export * from "./simulateOn";
+export * from "./compare";

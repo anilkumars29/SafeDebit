@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { emitEvent, fetchRecentEvents, setScenario, setSimDate, useSimulation } from "@/lib/supabase/sim";
+import { clearDecisions, emitEvent, fetchRecentEvents, setScenario, setSimDate, setSimFlags, useSimulation } from "@/lib/supabase/sim";
 import type { ConnectionStatus, SimEvent, SimState } from "@/lib/supabase/types";
-import { addDays, currentMonthIST, dateIn, ordinal, parseScenarioRef, runScenario, scenarioRef, SCENARIOS, simulate } from "@/lib/sim";
+import { addDays, currentMonthIST, dateIn, ordinal, runScenario, runScenarioOn, scenarioRef, SCENARIOS } from "@/lib/sim";
 import { buildTimeline, type DayMarker } from "@/lib/sim/timeline";
+import { metrics } from "@/lib/engine/compare";
+import { useWorld } from "@/lib/useWorld";
 import { inr, shortDate } from "@/lib/format";
 import BalanceChart from "./BalanceChart";
 
@@ -15,18 +17,40 @@ const STATUS: Record<ConnectionStatus, { label: string; cls: string }> = {
   unconfigured: { label: "Supabase not configured", cls: "bg-slate-200 text-slate-600" },
 };
 
-const MARKER_STYLE: Record<DayMarker["kind"], string> = {
-  income: "bg-sky",
-  hand_paid: "bg-violet-500",
-  refund: "bg-amber-500",
-  event: "bg-navy",
-  mandate: "",
-};
-
 function markerClass(m: DayMarker) {
-  if (m.kind === "mandate") return m.ok ? "bg-emerald-500" : "bg-red-600";
-  return MARKER_STYLE[m.kind];
+  switch (m.kind) {
+    case "mandate":
+      return m.ok ? (m.bridged ? "bg-indigo-500" : "bg-emerald-500") : "bg-red-600";
+    case "income":
+      return "bg-sky";
+    case "hand_paid":
+      return m.ok ? "bg-violet-500" : "bg-violet-500 ring-2 ring-red-500";
+    case "refund":
+      return "bg-amber-500";
+    case "event":
+      return "bg-navy";
+    case "topup":
+      return "bg-teal-500";
+    case "alert":
+      return "bg-orange-500";
+    case "bridge":
+      return "bg-indigo-500";
+    case "plan":
+      return "bg-pink-500";
+  }
 }
+
+const LEGEND: [string, string][] = [
+  ["bg-sky", "Salary / payout"],
+  ["bg-emerald-500", "AutoPay paid"],
+  ["bg-red-600", "AutoPay failed"],
+  ["bg-violet-500", "Hand-paid (UPI to person)"],
+  ["bg-amber-500", "Refund"],
+  ["bg-teal-500", "Reserve top-up"],
+  ["bg-orange-500", "Shortfall alert"],
+  ["bg-indigo-500", "Bridge"],
+  ["bg-pink-500", "Plan / check"],
+];
 
 const LANG: Record<string, string> = { kn: "Kannada", hi: "Hindi", en: "English" };
 
@@ -60,12 +84,21 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
 
-  const ref = parseScenarioRef(state.scenario_id);
-  const sr = useMemo(() => runScenario(ref.id, ref.demoMonth), [ref.id, ref.demoMonth]);
-  const timeline = useMemo(() => buildTimeline(sr), [sr]);
-  const view = useMemo(() => simulate(`${ref.id}@${ref.demoMonth}`, state.sim_date), [state.sim_date, ref.id, ref.demoMonth]);
-  const simDate = view.simDate;
+  const { ref, scenarioKey, mode, decisionMode, decisions, view, phase3Ready } = useWorld(state);
+  const scenarioId = ref!.id;
+  const demoMonth = ref!.demoMonth;
+  const sr = useMemo(() => runScenario(scenarioId, demoMonth), [scenarioId, demoMonth]);
+  const onRun = useMemo(() => runScenarioOn(scenarioId, demoMonth, { decisions, decisionMode }), [scenarioId, demoMonth, decisions, decisionMode]);
+  const world = mode === "on" ? onRun : sr.run;
+  const timeline = useMemo(() => buildTimeline(sr, world), [sr, world]);
+  const simDate = view!.simDate;
   const { start, end } = sr.horizon;
+  const sd = view!.safedebit;
+  const waiting = mode === "on" && !!sd?.waitingFor.length;
+  const limit = mode === "on" && onRun.haltedAt ? onRun.haltedAt : end;
+
+  const mOff = useMemo(() => metrics(sr.run, start, end), [sr, start, end]);
+  const mOn = useMemo(() => metrics(onRun, start, end), [onRun, start, end]);
 
   const run = useCallback(async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -81,30 +114,36 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
 
   const goTo = useCallback(
     (d: string) => {
-      const clamped = d < start ? start : d > end ? end : d;
+      const clamped = d < start ? start : d > limit ? limit : d;
       return run("date", () => setSimDate(clamped));
     },
-    [run, start, end],
+    [run, start, limit],
   );
 
   const pickScenario = (id: (typeof SCENARIOS)[number]["id"]) => {
     setPlaying(false);
     const month = currentMonthIST();
-    run("scenario", () => setScenario(scenarioRef(id, month), dateIn(month, 1)));
+    const key = scenarioRef(id, month);
+    run("scenario", async () => {
+      await clearDecisions(key); // replay from a clean slate
+      await setScenario(key, dateIn(month, 1));
+    });
   };
 
-  // Play: advance one day per second until the end of the scenario.
+  // Play: one day per second; in ask mode it waits at an offer until the phone answers.
   const cursor = useRef(simDate);
+  const limits = useRef({ limit, end, waiting });
   useEffect(() => {
     cursor.current = simDate;
-  }, [simDate]);
+    limits.current = { limit, end, waiting };
+  }, [simDate, limit, end, waiting]);
   useEffect(() => {
     if (!playing) return;
     const t = setInterval(() => {
       const next = addDays(cursor.current, 1);
-      if (next > end) {
-        setPlaying(false);
-        return;
+      if (next > limits.current.limit) {
+        if (!limits.current.waiting) setPlaying(false);
+        return; // waiting for the phone: keep the clock running, don't advance
       }
       cursor.current = next;
       setSimDate(next).catch((e) => {
@@ -113,34 +152,66 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
       });
     }, 1000);
     return () => clearInterval(t);
-  }, [playing, end]);
+  }, [playing]);
 
   const ping = () => run("ping", () => emitEvent("ping", { message: "Hello from the control panel 👋", sent_at: Date.now() }));
-
   const s = STATUS[status];
-  const todayTx = view ? view.transactions.filter((t) => t.date === simDate) : [];
-  const failures = view?.failuresToday ?? [];
+  const todayTx = view!.transactions.filter((t) => t.date === simDate);
+  const failures = view!.failuresToday;
   const persona = sr.run.spec.persona;
+  const sdToday = sd?.eventsToday ?? [];
 
   return (
     <div className="min-h-dvh bg-slate-50 text-navy">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-8 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-8 py-3">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky font-extrabold text-white">SD</div>
           <div>
             <h1 className="text-lg font-bold">SafeDebit Control Panel</h1>
-            <p className="text-xs text-slate-500">Prototype for Paytm Build for India · World without SafeDebit</p>
+            <p className="text-xs text-slate-500">Prototype for Paytm Build for India</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+
+        {/* Big OFF / ON switch */}
+        <div className="flex items-center gap-4">
+          <div className="flex rounded-2xl bg-slate-100 p-1 text-lg font-extrabold">
+            {(["off", "on"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => run("mode", () => setSimFlags({ safedebit_on: m === "on" }))}
+                className={`rounded-xl px-6 py-2 transition ${mode === m ? (m === "on" ? "bg-emerald-500 text-white shadow" : "bg-slate-700 text-white shadow") : "text-slate-400 hover:text-navy"}`}
+              >
+                SafeDebit {m.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <div className="text-xs">
+            <p className="mb-1 font-semibold uppercase tracking-wide text-slate-400">User decisions</p>
+            <div className="flex rounded-xl bg-slate-100 p-0.5 font-semibold">
+              {(["ask", "auto"] as const).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => run("dmode", () => setSimFlags({ decision_mode: m }))}
+                  className={`rounded-lg px-3 py-1 ${decisionMode === m ? "bg-white text-navy shadow" : "text-slate-400"}`}
+                >
+                  {m === "ask" ? "Ask on phone" : "Auto-accept"}
+                </button>
+              ))}
+            </div>
+          </div>
           <button onClick={ping} disabled={status === "unconfigured" || busy === "ping"} className="rounded-full bg-mist px-4 py-1.5 text-sm font-semibold hover:bg-sky/20 disabled:opacity-40">
-            {busy === "ping" ? "Pinging…" : "Ping phone"}
+            Ping phone
           </button>
           <span className={`rounded-full px-3 py-1 text-sm font-medium ${s.cls}`}>● {s.label}</span>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1400px] space-y-5 p-6">
+        {!phase3Ready && (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            Phase 3 database changes not found: run <code>supabase/phase3.sql</code> in the Supabase SQL editor to enable the OFF/ON switch and phone decisions.
+          </p>
+        )}
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
         {/* Scenario picker */}
@@ -148,15 +219,13 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Scenarios</h2>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
             {SCENARIOS.map((sc) => {
-              const active = sc.id === ref.id;
+              const active = sc.id === scenarioId;
               return (
                 <button
                   key={sc.id}
                   onClick={() => pickScenario(sc.id)}
-                  disabled={!state || busy === "scenario"}
-                  className={`rounded-2xl border p-3 text-left transition disabled:opacity-50 ${
-                    active ? "border-sky bg-sky text-white shadow-md" : "border-slate-200 bg-white hover:border-sky/60"
-                  }`}
+                  disabled={busy === "scenario"}
+                  className={`rounded-2xl border p-3 text-left transition disabled:opacity-50 ${active ? "border-sky bg-sky text-white shadow-md" : "border-slate-200 bg-white hover:border-sky/60"}`}
                 >
                   <p className={`text-[11px] font-semibold ${active ? "text-white/80" : "text-slate-400"}`}>
                     {sc.n}. {sc.personaName}
@@ -169,28 +238,56 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
           </div>
         </section>
 
+        {/* OFF vs ON comparison */}
+        <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {[
+            ["AutoPays failed", mOff.failedFirstAttempts, mOn.failedFirstAttempts, (n: number) => String(n)],
+            ["EMI / insurance failed", mOff.failedEmiOrInsurance, mOn.failedEmiOrInsurance, (n: number) => String(n)],
+            ["Bounce charges paid", mOff.bounceCharges, mOn.bounceCharges, inr],
+            ["Bridges used", mOff.bridgesUsed, mOn.bridgesUsed, (n: number) => String(n)],
+            ["Spending held back", mOff.spendHeldBack, mOn.spendHeldBack, inr],
+          ].map(([label, off, on, fmt]) => {
+            const f = fmt as (n: number) => string;
+            return (
+              <div key={label as string} className="rounded-2xl bg-white p-4 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label as string}</p>
+                <div className="mt-1 flex items-baseline gap-3">
+                  <span className={`text-xl font-bold ${mode === "off" ? "text-navy" : "text-slate-400"}`}>{f(off as number)}</span>
+                  <span className="text-slate-300">→</span>
+                  <span className={`text-xl font-bold ${mode === "on" ? "text-emerald-600" : "text-slate-400"}`}>{f(on as number)}</span>
+                </div>
+                <p className="text-[10px] text-slate-400">OFF → ON{onRun.haltedAt ? " (so far)" : ""}</p>
+              </div>
+            );
+          })}
+        </section>
+
         {/* Timeline + transport */}
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
                 {sr.scenario.n}. {sr.scenario.title} · {persona.name}, {persona.occupation}, {persona.city} · {LANG[persona.language]}
+                {mode === "on" && ` · SafeDebit on from ${shortDate(onRun.optInDate)}`}
               </p>
-              <p className="text-3xl font-bold">{view ? new Date(`${simDate}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "—"}</p>
+              <p className="text-3xl font-bold">{new Date(`${simDate}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</p>
             </div>
             <div className="flex items-center gap-2">
-              {[
-                ["−1", -1],
-                ["+1", 1],
-                ["+7", 7],
-              ].map(([label, n]) => (
-                <button key={label} onClick={() => goTo(addDays(simDate, n as number))} disabled={!state || playing} className="rounded-xl bg-mist px-4 py-2 font-semibold hover:bg-sky/20 disabled:opacity-40">
+              {waiting && <span className="animate-pulse rounded-full bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-800">⏸ Waiting for the phone…</span>}
+              {(
+                [
+                  ["−1", -1],
+                  ["+1", 1],
+                  ["+7", 7],
+                ] as const
+              ).map(([label, n]) => (
+                <button key={label} onClick={() => goTo(addDays(simDate, n))} disabled={playing} className="rounded-xl bg-mist px-4 py-2 font-semibold hover:bg-sky/20 disabled:opacity-40">
                   {label}
                 </button>
               ))}
               <button
                 onClick={() => setPlaying((p) => !p)}
-                disabled={!state || (simDate >= end && !playing)}
+                disabled={simDate >= end && !playing}
                 className={`w-28 rounded-xl px-4 py-2 font-bold text-white disabled:opacity-40 ${playing ? "bg-navy" : "bg-sky"}`}
               >
                 {playing ? "❚❚ Pause" : "▶ Play"}
@@ -207,14 +304,19 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                 <button
                   key={d.date}
                   onClick={() => goTo(d.date)}
-                  title={[shortDate(d.date), `Balance ${inr(d.close)}`, ...d.markers.map((m) => ("amount" in m ? `${m.label} ${inr(m.amount)}` : m.label) + (m.kind === "mandate" ? (m.ok ? " ✓" : " ✕ FAILED") : ""))].join("\n")}
-                  className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg pb-1.5 pt-1 text-xs transition ${
+                  disabled={d.locked}
+                  title={[
+                    shortDate(d.date),
+                    d.locked ? "Waiting for a phone decision" : `Bank ${inr(d.close)}${d.reserve !== undefined && mode === "on" ? ` · Reserve ${inr(d.reserve)}` : ""}`,
+                    ...d.markers.map((m) => ("amount" in m && m.kind !== "topup" ? `${m.label} ${inr(m.amount)}` : m.label) + (m.kind === "mandate" ? (m.ok ? " ✓" : " ✕ FAILED") : "")),
+                  ].join("\n")}
+                  className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg pb-1.5 pt-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${
                     selected ? "bg-navy text-white" : failed ? "bg-red-50 hover:bg-red-100" : past ? "bg-mist hover:bg-sky/20" : "bg-slate-50 text-slate-400 hover:bg-slate-100"
                   }`}
                 >
                   <span className="font-semibold">{d.date.slice(5, 7) !== sr.demoMonth.slice(5) ? `${d.day}′` : d.day}</span>
                   <span className="flex min-h-[18px] flex-col items-center gap-[2px]">
-                    {d.markers.slice(0, 4).map((m, k) => (
+                    {d.markers.slice(0, 5).map((m, k) => (
                       <span key={k} className={`h-[6px] w-[6px] rounded-full ${markerClass(m)} ${selected ? "ring-1 ring-white" : ""}`} />
                     ))}
                   </span>
@@ -222,32 +324,26 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               );
             })}
           </div>
-          <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">
-            {[
-              ["bg-sky", "Salary / payout"],
-              ["bg-emerald-500", "AutoPay success"],
-              ["bg-red-600", "AutoPay failed"],
-              ["bg-violet-500", "Hand-paid (UPI to person)"],
-              ["bg-amber-500", "Refund"],
-              ["bg-navy", "Event"],
-            ].map(([c, l]) => (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+            {LEGEND.filter(([, l]) => mode === "on" || !/Reserve|Shortfall|Bridge|Plan/.test(l)).map(([c, l]) => (
               <span key={l} className="flex items-center gap-1.5">
                 <span className={`h-2 w-2 rounded-full ${c}`} />
                 {l}
               </span>
             ))}
-            <span className="ml-auto">Expected baseline: {sr.scenario.expected.summary}</span>
+            <span className="ml-auto max-w-xl text-right">
+              <b>OFF:</b> {sr.scenario.expected.summary} <b>ON:</b> {sr.scenario.expectedOn}
+            </span>
           </div>
         </section>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          {/* Chart */}
           <section className="rounded-3xl bg-white p-5 shadow-sm lg:col-span-2">
             <div className="mb-2 flex items-baseline justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Bank balance this month</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Balance this month</h2>
               <span className="text-xs text-slate-400">Click to jump to a day</span>
             </div>
-            <BalanceChart days={timeline} current={simDate} onPick={goTo} />
+            <BalanceChart days={timeline} current={simDate} onPick={goTo} showReserve={mode === "on"} />
             <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 text-xs text-slate-500 md:grid-cols-3">
               {sr.scenario.keyDates.map((k) => (
                 <span key={k.label}>
@@ -260,8 +356,18 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
           {/* Selected day */}
           <section className="rounded-3xl bg-white p-5 shadow-sm">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">{shortDate(simDate)} · end of day</h2>
-            <p className={`mt-1 text-4xl font-bold ${view && view.balance < 1000 ? "text-red-600" : ""}`}>{view ? inr(view.balance) : "—"}</p>
-            <p className="text-xs text-slate-400">Bank balance</p>
+            <div className="mt-1 flex items-end gap-6">
+              <div>
+                <p className={`text-4xl font-bold ${view!.balance < 1000 ? "text-red-600" : ""}`}>{inr(view!.balance)}</p>
+                <p className="text-xs text-slate-400">Bank balance</p>
+              </div>
+              {mode === "on" && sd?.active && (
+                <div>
+                  <p className="text-2xl font-bold text-emerald-700">{inr(sd.reserve)}</p>
+                  <p className="text-xs text-slate-400">Reserve (target {inr(sd.target)})</p>
+                </div>
+              )}
+            </div>
 
             {failures.map((f) => (
               <div key={f.id} className="mt-3 rounded-2xl bg-red-50 p-3 text-sm text-red-800">
@@ -273,15 +379,24 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                 </p>
               </div>
             ))}
+            {mode === "on" &&
+              sdToday
+                .filter((e) => e.type !== "reserve_topped_up" || e.payload?.preDebit)
+                .map((e, i) => (
+                  <p key={i} className={`mt-2 rounded-xl p-2 text-xs ${e.type === "mandate_paid_from_reserve" ? "bg-emerald-50 text-emerald-800" : e.type.startsWith("bridge") ? "bg-indigo-50 text-indigo-800" : e.type === "shortfall_predicted" ? "bg-orange-50 text-orange-800" : "bg-slate-50 text-slate-700"}`}>
+                    <b>{e.type.replaceAll("_", " ")}</b>
+                    {e.stage ? ` (${e.stage})` : ""}: {e.message}
+                  </p>
+                ))}
 
-            <ul className="mt-4 max-h-72 divide-y divide-slate-100 overflow-y-auto text-sm">
+            <ul className="mt-4 max-h-64 divide-y divide-slate-100 overflow-y-auto text-sm">
               {todayTx.length === 0 && <li className="py-2 text-slate-400">No transactions</li>}
               {todayTx.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-3 py-2">
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{t.counterparty}</span>
                     <span className="text-[11px] text-slate-400">
-                      {t.category} · {t.channel.replace("_", " ")}
+                      {t.category.replace("_", " ")} · {t.account === "wallet" ? "wallet reserve" : t.account === "postpaid" ? "Postpaid bridge" : t.channel.replace("_", " ")}
                       {t.status === "failed" ? " · FAILED" : ""}
                     </span>
                   </span>
@@ -296,10 +411,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
         </div>
 
         <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Realtime events</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            Realtime · decisions for {scenarioKey}: {Object.keys(decisions).length ? Object.entries(decisions).map(([k, v]) => `${k.split(":")[0]} ${v}`).join(", ") : "none yet"}
+          </h2>
           <ul className="mt-2 divide-y divide-slate-100 font-mono text-xs">
-            {events.length === 0 && <li className="py-2 text-slate-400">No events yet</li>}
-            {events.slice(0, 6).map((e) => (
+            {events.slice(0, 5).map((e) => (
               <li key={e.id} className="flex gap-4 py-1.5">
                 <span className="w-24 shrink-0 text-slate-400">{new Date(e.created_at).toLocaleTimeString()}</span>
                 <span className="w-16 shrink-0 font-semibold text-sky">{e.type}</span>

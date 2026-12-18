@@ -50,6 +50,10 @@ export type ScenarioDef = {
   personaLine: string;
   keyDates: { day: number; label: string }[];
   expected: ExpectedOutcome;
+  /** day of the demo month the user switches SafeDebit on (default 1) */
+  optInDay?: number;
+  /** what we expect with SafeDebit ON (rule forecaster) */
+  expectedOn: string;
   build: (demoMonth: YearMonth) => WorldSpec;
 };
 
@@ -140,6 +144,7 @@ const buy = (date: ISODate, amount: number, counterparty: string, category: OneO
 export const SCENARIOS: ScenarioDef[] = [
   {
     id: "normal_month",
+    expectedOn: "No failures; dues paid from the reserve.",
     n: 1,
     title: "A normal month",
     story: "Salary on the 1st, rent by hand, EMI, SIP and power bill all clear comfortably.",
@@ -179,6 +184,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "runs_out_early",
+    expectedOn: "Reserve set aside on payday protects the EMI; some spending is held back.",
     n: 2,
     title: "Runs out early",
     story: "A shopping spree and a weekend trip burn ₹25,000 by mid-month; the EMI on the 20th bounces.",
@@ -228,6 +234,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "salary_late",
+    expectedOn: "Short reserve before the late salary; a bridge pays the EMI and is repaid from the salary on the 7th.",
     n: 3,
     title: "Salary is late",
     story: "Salary usually lands on the 1st but arrives on the 7th this month; the EMI on the 5th bounces.",
@@ -266,6 +273,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "dues_cluster",
+    expectedOn: "Reserve covers all three dues.",
     n: 4,
     title: "Dues cluster together",
     story: "EMI, insurance and SIP fall on three consecutive days with only ₹11,000 in the bank.",
@@ -313,6 +321,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "big_bill",
+    expectedOn: "Reserve covers the premium and the bill spike.",
     n: 5,
     title: "A big yearly bill",
     story: "The yearly term-insurance premium of ₹14,500 comes due, the same month the power bill spikes to ₹4,200.",
@@ -359,6 +368,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "hand_paid_rent",
+    expectedOn: "Rule forecaster cannot see the hand-paid rent; reported honestly.",
     n: 6,
     title: "Rent paid by hand",
     story: "₹15,000 rent and ₹4,000 house help go by plain UPI transfer, with no mandate. The balance looks healthy on the 1st, but the EMI on the 8th bounces.",
@@ -400,6 +410,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "refund_pending",
+    expectedOn: "Reserve covers the EMI without waiting for the refund.",
     n: 7,
     title: "Refund stuck in transit",
     story: "A ₹3,000 refund initiated on the 8th only lands on the 26th, so the EMI on the 20th comes up ₹1,800 short.",
@@ -451,6 +462,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "irregular_income",
+    expectedOn: "Reported honestly: weekly income makes the reserve thin.",
     n: 8,
     title: "Irregular gig income",
     story: "Weekly delivery payouts swing between ₹4,000 and ₹9,500; a weak week leaves the two-wheeler EMI short.",
@@ -496,6 +508,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "new_autopay_check",
+    expectedOn: "Safe EMI check returns stretch or unsafe with a safe amount.",
     n: 9,
     title: "New AutoPay request",
     story: "With ₹14,000 a month already committed, Rahul tries to set up a ₹6,800/month phone EMI on the 9th.",
@@ -523,9 +536,11 @@ export const SCENARIOS: ScenarioDef[] = [
           mandates: [
             mandate("rahul-emi", "EMI", "Sahyog Finance: Consumer Durable EMI", 3500, 12, "enach"),
             mandate("rahul-sip", "SIP", "Arka Mutual Fund: Index SIP", 1000, 20),
+            mandate("rahul-power", "utility", "BESCOM Electricity", [900, 700, 1200], 15),
             mandate("rahul-ins", "insurance", "Suraksha Health Insurance", 600, 25),
           ],
-          handPaid: [handPaid("rahul-rent", "rent", "Girish Kumar", 9000, 4, 6)],
+          handPaid: [handPaid("rahul-rent", "rent", "Girish Kumar", 8000, 4, 6)],
+          spend: { mix: { groceries: 5, food: 1.5, travel: 3, shopping: 1, transfer: 0.5 } },
           monthEnd: [3000, 5000],
           events: [
             {
@@ -539,6 +554,8 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "bridge_repaid",
+    optInDay: 27,
+    expectedOn: "Switches SafeDebit on late (27th) with the EMI ₹2,300 short; a small bridge pays it on the 28th, repaid from the salary on the 1st.",
     n: 10,
     title: "Short at month end",
     story: "The EMI on the 28th is ₹2,300 short; next month's salary (visible in the first week) would cover it.",
@@ -577,6 +594,8 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "bridge_not_allowed",
+    optInDay: 15,
+    expectedOn: "Switches on the 15th; bridge refused (2 failed debits in 60 days) and a date move is offered instead.",
     n: 11,
     title: "Too risky to bridge",
     story: "Low, uneven shop income and two shortfalls in the last 60 days; the EMI on the 18th is short again.",

@@ -109,7 +109,9 @@ export type TxCategory =
   | "transfer"
   | "refund"
   | "mandate"
-  | "bounce_charge";
+  | "bounce_charge"
+  | "wallet_topup" // SafeDebit: bank -> wallet reserve
+  | "bridge_repayment"; // SafeDebit: repaying the Postpaid bridge
 
 export type TxChannel = "upi_person" | "upi_merchant" | "card" | "mandate" | "bank_transfer";
 
@@ -125,6 +127,8 @@ export type Transaction = {
   mandateId?: string;
   status: "success" | "failed";
   note?: string;
+  /** which account moved money; absent = bank */
+  account?: "bank" | "wallet" | "postpaid";
 };
 
 export type PendingRefund = {
@@ -147,6 +151,8 @@ export type MandateExecution = {
   amount: number;
   balanceBefore: number;
   status: "success" | "failed";
+  /** SafeDebit ON: how it was paid */
+  funding?: { reserve: number; bridge: number };
 };
 
 export type SimEventRecord = {
@@ -206,6 +212,11 @@ export type DayRecord = {
   credits: number;
   debits: number;
   failures: number;
+  /** bounce charges not yet recovered at end of day */
+  pending?: number;
+  /** SafeDebit ON: wallet balances at end of day */
+  reserve?: number;
+  spendable?: number;
 };
 
 export type MandateDue = { mandateId: string; date: ISODate; amount: number };
