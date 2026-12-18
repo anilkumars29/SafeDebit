@@ -83,6 +83,13 @@ export async function setSimDate(date: string) {
   if (error) throw error;
 }
 
+export async function setScenario(scenarioRef: string, date: string) {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase is not configured");
+  const { error } = await sb.from("sim_state").update({ scenario_id: scenarioRef, sim_date: date }).eq("id", STATE_ID);
+  if (error) throw error;
+}
+
 export async function emitEvent(type: string, payload: Record<string, unknown> = {}) {
   const sb = getSupabase();
   if (!sb) throw new Error("Supabase is not configured");

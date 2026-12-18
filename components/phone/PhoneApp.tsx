@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatSimDate, useSimulation } from "@/lib/supabase/sim";
 import type { PingPayload, SimEvent } from "@/lib/supabase/types";
+import { parseScenarioRef, simulate } from "@/lib/sim";
 import { playChime } from "@/lib/audio";
 import HomeScreen from "./HomeScreen";
 import Toast, { type ToastData } from "./Toast";
 
 /**
- * Phone container: owns realtime, toasts and service-worker registration.
- * Screens (HomeScreen for now) are dumb and get data via props, so the
- * Stitch designs can replace them later without touching this wiring.
+ * Phone container: owns realtime, the simulated view, toasts and service-worker
+ * registration. Screens get data via props so the Stitch designs can replace
+ * them later without touching this wiring.
  */
 export default function PhoneApp() {
   const [toast, setToast] = useState<ToastData | null>(null);
@@ -41,6 +42,21 @@ export default function PhoneApp() {
 
   const { state, status } = useSimulation(onEvent);
 
+  // Same pure function as the panel -> both always show the same world.
+  const view = useMemo(() => {
+    if (!state) return null;
+    const { id, demoMonth } = parseScenarioRef(state.scenario_id);
+    return simulate(`${id}@${demoMonth}`, state.sim_date);
+  }, [state]);
+
+  // Chime once when a new failure appears on the current sim date.
+  const failureKey = view?.failuresToday.map((f) => f.id).join(",") ?? "";
+  const lastFailure = useRef("");
+  useEffect(() => {
+    if (failureKey && failureKey !== lastFailure.current) playChime();
+    lastFailure.current = failureKey;
+  }, [failureKey]);
+
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => console.warn("[sw]", err));
@@ -50,7 +66,7 @@ export default function PhoneApp() {
   return (
     <>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-      <HomeScreen simDateLabel={formatSimDate(state?.sim_date)} status={status} />
+      <HomeScreen view={view} simDateLabel={formatSimDate(view?.simDate ?? state?.sim_date)} status={status} />
     </>
   );
 }

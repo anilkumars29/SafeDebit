@@ -29,6 +29,15 @@ supabase/schema.sql
 scripts/make-icons.mjs   regenerates the placeholder "SD" icons
 ```
 
+## Scenario engine (Phase 2)
+
+`simulate(scenario, simDate)` in `lib/sim` is a pure, seeded function that returns a user's full state on a date (balance, transactions, mandate outcomes, upcoming dues). The phone and the panel both call it with the shared `sim_state`, so they always agree. `sim_state.scenario_id` holds `"<scenarioId>@<YYYY-MM>"` to pin the demo month.
+
+- 11 demo scenarios: `lib/sim/scenarios.ts` (each with persona, key dates and expected baseline outcome)
+- The world here runs **without** SafeDebit: AutoPays bounce when the bank balance is short (₹500 illustrative charge, one retry after 3 days)
+- `npm test` checks every scenario's expected outcome across 24 different demo months
+- `npm run cohort` writes ~200 simulated users (9 months each) to `data/cohort/*.jsonl` (gitignored) and prints a summary
+
 ## Run locally (PowerShell)
 
 ```powershell
