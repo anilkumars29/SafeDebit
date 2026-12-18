@@ -160,6 +160,34 @@ describe("money engine invariants", () => {
     expect(declined.executions.find((e) => e.mandateId === "meena-emi" && e.dueDate === "2026-12-05" && e.attempt === 1)?.status).toBe("failed");
   });
 
+  it("'money already promised this month' drops a payment on the day it goes through", () => {
+    // Meena, bridge accepted: the ₹8,000 EMI is paid on the 5th; nothing else is due 4th-5th
+    const opts = { decisionMode: "ask" as const, decisions: { "bridge:meena-emi@2026-12-05": "accept" as const } };
+    const ref = scenarioRef("salary_late", DEMO);
+    const on4 = simulate(ref, "2026-12-04", "on", opts).safedebit!.promisedThisMonth;
+    const on5 = simulate(ref, "2026-12-05", "on", opts).safedebit!.promisedThisMonth;
+    expect(on4 - on5).toBe(8000);
+
+    // ...but a payment that FAILED today is still promised (it will be retried)
+    const declined = runScenarioOn("salary_late", DEMO, { decisionMode: "ask", decisions: { "bridge:meena-emi@2026-12-05": "decline" } });
+    expect(declined.executions.find((e) => e.mandateId === "meena-emi" && e.date === "2026-12-05")?.status).toBe("failed");
+    expect(declined.daily["2026-12-04"].promisedThisMonth - declined.daily["2026-12-05"].promisedThisMonth).toBe(0);
+  });
+
+  it("'money already promised' never counts anything paid successfully that day (all scenarios, every day)", () => {
+    for (const s of SCENARIOS) {
+      const on = runScenarioOn(s.id, DEMO);
+      for (const [d, snap] of Object.entries(on.daily)) {
+        const paid = new Set(on.executions.filter((e) => e.date === d && e.status === "success").map((e) => `${e.mandateId}@${e.dueDate}`));
+        const monthEnd = `${d.slice(0, 7)}-31`;
+        const expected = snap.statuses
+          .filter((x) => x.status !== "paused" && x.date >= d && x.date <= monthEnd && !(x.date === d && paid.has(x.key)))
+          .reduce((sum, x) => sum + x.amount, 0);
+        expect(snap.promisedThisMonth, `${s.id} ${d}`).toBe(expected);
+      }
+    }
+  });
+
   it("SIP pause is proposed before an EMI is put at risk (priority order)", () => {
     const { on } = onMetrics("irregular_income", DEMO);
     const pause = on.offers.find((o) => o.kind === "sip_pause");

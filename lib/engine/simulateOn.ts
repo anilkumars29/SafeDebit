@@ -90,6 +90,17 @@ export type RunOnOptions = {
 
 type Due = DueItem & { origDate: ISODate; attempt: 1 | 2 };
 
+/**
+ * Money still promised to AutoPays from `d` to the end of its month: dues not
+ * paused, minus anything already paid successfully on `d` (keys `${mandateId}@${dueDate}`).
+ */
+export function promisedThisMonth(statuses: DueStatus[], d: ISODate, paidToday: Set<string>): number {
+  const monthEnd = lastDay(monthOf(d));
+  return statuses
+    .filter((s) => s.status !== "paused" && s.date >= d && s.date <= monthEnd && !(s.date === d && paidToday.has(s.key)))
+    .reduce((sum, s) => sum + s.amount, 0);
+}
+
 const LENDER_CHARGES = "Lender charges: AutoPay return";
 const RESERVE_NAME = "Paytm Wallet · SafeDebit reserve";
 
@@ -360,13 +371,12 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
         needsApproval: x.amount > cfg.regulatory.recurringNoAfaLimit,
       };
     });
-    const monthEnd = lastDay(monthOf(d));
     const { target } = reserveTarget(forecaster, ctx(), d, cfg, fc);
     daily[d] = {
       reserve: wallet.reserve,
       spendable: wallet.spendable,
       target,
-      promisedThisMonth: statuses.filter((s) => s.status !== "paused" && s.date <= monthEnd).reduce((s, x) => s + x.amount, 0),
+      promisedThisMonth: promisedThisMonth(statuses, d, new Set()),
       statuses,
     };
   };
@@ -541,6 +551,10 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     if (daily[d]) {
       daily[d].reserve = wallet.reserve;
       daily[d].spendable = wallet.spendable;
+      // The snapshot was taken before today's AutoPays ran: payments that went
+      // through today are no longer "promised". Failed ones stay (they will retry).
+      const paidToday = new Set(execs.filter((e) => e.date === d && e.status === "success").map((e) => `${e.mandateId}@${e.dueDate}`));
+      daily[d].promisedThisMonth = promisedThisMonth(daily[d].statuses, d, paidToday);
     }
     if (waiting.length) {
       haltedAt = d;
