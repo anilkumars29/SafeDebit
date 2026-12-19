@@ -3,12 +3,14 @@ import { addMonths, dateIn, diffDays } from "../sim/dates";
 import { runScenario, runScenarioOn, simulate, scenarioRef, SCENARIOS, type ScenarioId } from "../sim";
 import { checkAffordability, checkEligibility, keyFactStatement, metrics, repaidOnTime, RuleForecaster, BRIDGE, RESERVE, REGULATORY } from "./index";
 
+/** Phase 3 specifies the rule forecaster; Phase 4 tests cover the AI one */
+const RULES = { forecaster: "rules" as const };
 const MONTHS = Array.from({ length: 24 }, (_, i) => addMonths("2026-01", i));
 const DEMO = "2026-12";
 
 function onMetrics(id: ScenarioId, ym: string) {
   const { horizon, run: off } = runScenario(id, ym);
-  const on = runScenarioOn(id, ym);
+  const on = runScenarioOn(id, ym, RULES);
   return { on, off, horizon, m: metrics(on, horizon.start, horizon.end), mOff: metrics(off, horizon.start, horizon.end) };
 }
 
@@ -96,18 +98,18 @@ describe("money engine invariants", () => {
   it("ON copies OFF exactly before opt-in and is deterministic", () => {
     for (const s of SCENARIOS) {
       const { run: off } = runScenario(s.id, DEMO);
-      const on = runScenarioOn(s.id, DEMO);
+      const on = runScenarioOn(s.id, DEMO, RULES);
       const before = (t: { date: string }) => t.date < on.optInDate;
       expect(on.transactions.filter(before)).toEqual(off.transactions.filter(before));
       expect(on.executions.filter(before)).toEqual(off.executions.filter(before));
-      const again = runScenarioOn(s.id, DEMO, { decisions: { __bust_cache: "accept" } });
+      const again = runScenarioOn(s.id, DEMO, { ...RULES, decisions: { __bust_cache: "accept" } });
       expect(again.executions).toEqual(on.executions);
     }
   });
 
   it("bank stays consistent, never negative, and top-ups never breach the living floor", () => {
     for (const s of SCENARIOS) {
-      const on = runScenarioOn(s.id, DEMO);
+      const on = runScenarioOn(s.id, DEMO, RULES);
       let bank = on.days.find((d) => d.date === on.optInDate)!.open;
       for (const day of on.days.filter((d) => d.date >= on.optInDate)) {
         expect(day.open).toBe(bank);
@@ -123,7 +125,7 @@ describe("money engine invariants", () => {
   });
 
   it("one consent event when AutoPays move to the wallet", () => {
-    const on = runScenarioOn("normal_month", DEMO);
+    const on = runScenarioOn("normal_month", DEMO, RULES);
     expect(on.ledger.filter((l) => l.kind === "consent")).toHaveLength(1);
     expect(on.sdEvents.filter((e) => e.type === "autopays_moved")).toHaveLength(1);
   });
@@ -133,28 +135,28 @@ describe("money engine invariants", () => {
     const stages = on.sdEvents.filter((e) => e.type === "shortfall_predicted").map((e) => `${e.date.slice(8)}:${e.stage}`);
     expect(stages).toEqual(expect.arrayContaining(["02:T-3"]));
     // the bridge (accepted on the 2nd) closes the gap, so no T-1 alert is needed
-    const divya = runScenarioOn("bridge_repaid", DEMO).sdEvents.filter((e) => e.type === "shortfall_predicted").map((e) => e.stage);
+    const divya = runScenarioOn("bridge_repaid", DEMO, RULES).sdEvents.filter((e) => e.type === "shortfall_predicted").map((e) => e.stage);
     expect(divya).toEqual(expect.arrayContaining(["T-1", "pre_debit_notice"]));
   });
 
   it("every SafeDebit event has a plain-English message", () => {
-    for (const s of SCENARIOS) for (const e of runScenarioOn(s.id, DEMO).sdEvents) expect(e.message.length, `${s.id} ${e.type}`).toBeGreaterThan(10);
+    for (const s of SCENARIOS) for (const e of runScenarioOn(s.id, DEMO, RULES).sdEvents) expect(e.message.length, `${s.id} ${e.type}`).toBeGreaterThan(10);
   });
 
   it("ask mode waits on the offer day until the phone answers, then continues", () => {
-    const ask = runScenarioOn("salary_late", DEMO, { decisionMode: "ask" });
+    const ask = runScenarioOn("salary_late", DEMO, { ...RULES, decisionMode: "ask" });
     expect(ask.haltedAt).toBe("2026-12-02");
     expect(ask.waitingFor.map((o) => o.kind)).toEqual(["bridge"]);
-    const v = simulate(scenarioRef("salary_late", DEMO), "2026-12-20", "on", { decisionMode: "ask" });
+    const v = simulate(scenarioRef("salary_late", DEMO), "2026-12-20", "on", { ...RULES, decisionMode: "ask" });
     expect(v.simDate).toBe("2026-12-02"); // clamped to where the simulation waits
     expect(v.safedebit!.waitingFor[0].kfs!.totalRepayable).toBe(7049);
 
     const key = ask.waitingFor[0].key;
-    const accepted = runScenarioOn("salary_late", DEMO, { decisionMode: "ask", decisions: { [key]: "accept" } });
+    const accepted = runScenarioOn("salary_late", DEMO, { ...RULES, decisionMode: "ask", decisions: { [key]: "accept" } });
     expect(accepted.haltedAt).toBeUndefined();
     expect(accepted.bridges).toHaveLength(1);
 
-    const declined = runScenarioOn("salary_late", DEMO, { decisionMode: "ask", decisions: { [key]: "decline" } });
+    const declined = runScenarioOn("salary_late", DEMO, { ...RULES, decisionMode: "ask", decisions: { [key]: "decline" } });
     expect(declined.sdEvents.some((e) => e.type === "bridge_declined")).toBe(true);
     expect(declined.bridges).toHaveLength(0);
     expect(declined.executions.find((e) => e.mandateId === "meena-emi" && e.dueDate === "2026-12-05" && e.attempt === 1)?.status).toBe("failed");
@@ -162,21 +164,21 @@ describe("money engine invariants", () => {
 
   it("'money already promised this month' drops a payment on the day it goes through", () => {
     // Meena, bridge accepted: the ₹8,000 EMI is paid on the 5th; nothing else is due 4th-5th
-    const opts = { decisionMode: "ask" as const, decisions: { "bridge:meena-emi@2026-12-05": "accept" as const } };
+    const opts = { ...RULES, decisionMode: "ask" as const, decisions: { "bridge:meena-emi@2026-12-05": "accept" as const } };
     const ref = scenarioRef("salary_late", DEMO);
     const on4 = simulate(ref, "2026-12-04", "on", opts).safedebit!.promisedThisMonth;
     const on5 = simulate(ref, "2026-12-05", "on", opts).safedebit!.promisedThisMonth;
     expect(on4 - on5).toBe(8000);
 
     // ...but a payment that FAILED today is still promised (it will be retried)
-    const declined = runScenarioOn("salary_late", DEMO, { decisionMode: "ask", decisions: { "bridge:meena-emi@2026-12-05": "decline" } });
+    const declined = runScenarioOn("salary_late", DEMO, { ...RULES, decisionMode: "ask", decisions: { "bridge:meena-emi@2026-12-05": "decline" } });
     expect(declined.executions.find((e) => e.mandateId === "meena-emi" && e.date === "2026-12-05")?.status).toBe("failed");
     expect(declined.daily["2026-12-04"].promisedThisMonth - declined.daily["2026-12-05"].promisedThisMonth).toBe(0);
   });
 
   it("'money already promised' never counts anything paid successfully that day (all scenarios, every day)", () => {
     for (const s of SCENARIOS) {
-      const on = runScenarioOn(s.id, DEMO);
+      const on = runScenarioOn(s.id, DEMO, RULES);
       for (const [d, snap] of Object.entries(on.daily)) {
         const paid = new Set(on.executions.filter((e) => e.date === d && e.status === "success").map((e) => `${e.mandateId}@${e.dueDate}`));
         const monthEnd = `${d.slice(0, 7)}-31`;

@@ -7,6 +7,8 @@ export type SimState = {
   /** Phase 3 (supabase/phase3.sql); absent until that SQL has been run */
   safedebit_on?: boolean;
   decision_mode?: "ask" | "auto";
+  /** Phase 4 (supabase/phase4.sql) */
+  forecaster?: "rules" | "ai";
 };
 
 export type SimDecision = {

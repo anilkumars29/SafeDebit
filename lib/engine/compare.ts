@@ -14,6 +14,8 @@ export type WorldMetrics = {
   bridgesRepaidOnTime: number;
   bridgeFees: number;
   spendHeldBack: number;
+  /** part of spendHeldBack that protected detected rent / hand-paid commitments */
+  spendHeldBackForRent: number;
   handPaidFailed: number;
 };
 
@@ -35,6 +37,7 @@ export function metrics(run: WorldRun | OnRun, from: ISODate, to: ISODate): Worl
     bridgesRepaidOnTime: bridges.filter((b) => repaidOnTime(b)).length,
     bridgeFees: bridges.reduce((s, b) => s + b.fee, 0),
     spendHeldBack: on ? Object.entries(on.spendHeldBack).filter(([d]) => inWindow(d, from, to)).reduce((s, [, v]) => s + v, 0) : 0,
+    spendHeldBackForRent: on ? Object.entries(on.spendHeldBackForRent ?? {}).filter(([d]) => inWindow(d, from, to)).reduce((s, [, v]) => s + v, 0) : 0,
     handPaidFailed: run.transactions.filter((t) => t.status === "failed" && t.channel === "upi_person" && handPayees.has(t.counterparty) && inWindow(t.date, from, to)).length,
   };
 }

@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "cohort": "tsx scripts/cohort.ts",
     "impact": "tsx scripts/impact.ts",
-    "report": "tsx scripts/report.ts"
+    "report": "tsx scripts/report.ts",
+    "train": "tsx ml/train.ts",
+    "eval": "tsx ml/eval.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",

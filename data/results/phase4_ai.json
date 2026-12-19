@@ -1,0 +1,403 @@
+{
+  "generatedAt": "2026-12-19T12:56:28.846Z",
+  "model": {
+    "trainedOn": "140 train users, months 1-6 (2026-03 to 2026-08)",
+    "version": 1
+  },
+  "evaluation": "test users, months 7-9",
+  "detector": {
+    "askThreshold": {
+      "precision": 1,
+      "recall": 1,
+      "truePositives": 49,
+      "falsePositives": 0,
+      "missed": 0
+    },
+    "autoIncludeThreshold": {
+      "precision": 1,
+      "recall": 1
+    },
+    "typeAccuracy": 0.959,
+    "usersWithNoCommitments": 26,
+    "falseDetectionsOnThoseUsers": 0,
+    "thoseUsersFlagged": 0,
+    "detectionsDoubleCountingAMandate": 0,
+    "sameRentFoundUnderTwoUpiIds": 0,
+    "ruleBaseline": "rules cannot see hand-paid commitments: recall 0"
+  },
+  "detectorNoisy": {
+    "askThreshold": {
+      "precision": 1,
+      "recall": 0.714,
+      "truePositives": 35,
+      "falsePositives": 0,
+      "missed": 14
+    },
+    "autoIncludeThreshold": {
+      "precision": 1,
+      "recall": 0.531
+    },
+    "typeAccuracy": 0.943,
+    "usersWithNoCommitments": 26,
+    "falseDetectionsOnThoseUsers": 0,
+    "thoseUsersFlagged": 0,
+    "detectionsDoubleCountingAMandate": 0,
+    "sameRentFoundUnderTwoUpiIds": 0,
+    "ruleBaseline": "rules cannot see hand-paid commitments: recall 0",
+    "oneNoiseTypeAtATime": {
+      "drift": {
+        "precision": 1,
+        "recall": 1,
+        "sameRentFoundUnderTwoUpiIds": 0
+      },
+      "upiChange": {
+        "precision": 1,
+        "recall": 0.918,
+        "sameRentFoundUnderTwoUpiIds": 11
+      },
+      "split": {
+        "precision": 1,
+        "recall": 0.98,
+        "sameRentFoundUnderTwoUpiIds": 0
+      },
+      "skipLate": {
+        "precision": 1,
+        "recall": 0.898,
+        "sameRentFoundUnderTwoUpiIds": 0
+      }
+    },
+    "perturbations": "amount +-10% in ~half the months, UPI ID changes once, 2 months split into two transfers 2-4 days apart, 1 month skipped, 1 month paid 6-9 days late; not retrained"
+  },
+  "dues": {
+    "variableBills": 126,
+    "mapeAI_P50": "9.7%",
+    "mapeRule_lastAmount": "10.6%",
+    "p90Coverage": "92.1%",
+    "fixedDuesExact": "414/414"
+  },
+  "income": {
+    "salaried": {
+      "payDayMAE_days": {
+        "ai": 0.1,
+        "rule": 0.1,
+        "salaries": 117
+      },
+      "lateSalaryETA_MAE_days": {
+        "ai": 1,
+        "rule": 1.7,
+        "lateSalaries": 3
+      }
+    },
+    "gigAndShop": {
+      "weeklyIncomeMAPE": {
+        "aiP50": "18.7%",
+        "rule": "20.8%",
+        "weeks": 252
+      },
+      "p25ConservativeCoverage": "81.7% of weeks earned at least the P25 forecast"
+    }
+  },
+  "risk": {
+    "threshold": 0.17,
+    "thresholdReason": "Chosen on training users only, to maximise F2 (recall counts twice as much as precision; F2 = 0.655). A missed failure costs the user a bounce charge and a credit-score mark; a false alarm costs one notification, and a bridge is only offered if the reserve is also short.",
+    "samples": 1620,
+    "failures": 56,
+    "table": [
+      {
+        "daysBefore": 7,
+        "model": {
+          "precision": 0.232,
+          "recall": 0.393,
+          "falseAlarmRate": 0.151,
+          "f1": 0.291
+        },
+        "baseline": {
+          "precision": 0.244,
+          "recall": 0.357,
+          "falseAlarmRate": 0.128,
+          "f1": 0.29
+        }
+      },
+      {
+        "daysBefore": 3,
+        "model": {
+          "precision": 0.361,
+          "recall": 0.625,
+          "falseAlarmRate": 0.128,
+          "f1": 0.458
+        },
+        "baseline": {
+          "precision": 0.324,
+          "recall": 0.429,
+          "falseAlarmRate": 0.103,
+          "f1": 0.369
+        }
+      },
+      {
+        "daysBefore": 1,
+        "model": {
+          "precision": 0.5,
+          "recall": 0.857,
+          "falseAlarmRate": 0.099,
+          "f1": 0.632
+        },
+        "baseline": {
+          "precision": 0.606,
+          "recall": 0.714,
+          "falseAlarmRate": 0.054,
+          "f1": 0.656
+        }
+      }
+    ],
+    "byHorizon": {
+      "7d": {
+        "model": {
+          "precision": 0.232,
+          "recall": 0.393,
+          "f1": 0.291,
+          "falseAlarmRate": 0.151,
+          "tp": 22,
+          "fp": 73,
+          "tn": 411,
+          "fn": 34
+        },
+        "baseline": {
+          "precision": 0.244,
+          "recall": 0.357,
+          "f1": 0.29,
+          "falseAlarmRate": 0.128,
+          "tp": 20,
+          "fp": 62,
+          "tn": 422,
+          "fn": 36
+        }
+      },
+      "3d": {
+        "model": {
+          "precision": 0.361,
+          "recall": 0.625,
+          "f1": 0.458,
+          "falseAlarmRate": 0.128,
+          "tp": 35,
+          "fp": 62,
+          "tn": 422,
+          "fn": 21
+        },
+        "baseline": {
+          "precision": 0.324,
+          "recall": 0.429,
+          "f1": 0.369,
+          "falseAlarmRate": 0.103,
+          "tp": 24,
+          "fp": 50,
+          "tn": 434,
+          "fn": 32
+        }
+      },
+      "1d": {
+        "model": {
+          "precision": 0.5,
+          "recall": 0.857,
+          "f1": 0.632,
+          "falseAlarmRate": 0.099,
+          "tp": 48,
+          "fp": 48,
+          "tn": 436,
+          "fn": 8
+        },
+        "baseline": {
+          "precision": 0.606,
+          "recall": 0.714,
+          "f1": 0.656,
+          "falseAlarmRate": 0.054,
+          "tp": 40,
+          "fp": 26,
+          "tn": 458,
+          "fn": 16
+        }
+      }
+    },
+    "leadTime": {
+      "model": {
+        "caughtAtAnyHorizon": "51/56",
+        "avgLeadDays": 4.2
+      },
+      "baseline": {
+        "caughtAtAnyHorizon": "44/56",
+        "avgLeadDays": 4.1
+      }
+    }
+  },
+  "threeWorlds": {
+    "allUsers": {
+      "users": 200,
+      "worlds": {
+        "OFF": {
+          "firstAttemptFailureRate": "9%",
+          "firstAttemptFailures": 421,
+          "emiOrInsuranceFailures": 218,
+          "bounceChargesPaid": 350000,
+          "newFailuresOnlyInOn": null,
+          "spendingHeldBack": 0,
+          "heldBackToProtectRent": null,
+          "heldBackLaterUsedForDuesOrRent": null,
+          "heldBackNeverNeeded": null,
+          "heldBackNeverNeededStillInReserveAtEnd": null,
+          "usersWithMoreFailedRentThanOff": null,
+          "extraFailedRentTransfersVsOff": null,
+          "duesAndRentPaidThatFailedWithoutSafeDebit": null,
+          "handPaidTransfersFailed": 357,
+          "avgReserveHeld": null,
+          "avgActuallyNeeded": null,
+          "bridges": null,
+          "failuresAvoided": null
+        },
+        "ON (rules)": {
+          "firstAttemptFailureRate": "0.4%",
+          "firstAttemptFailures": 21,
+          "emiOrInsuranceFailures": 4,
+          "bounceChargesPaid": 15000,
+          "newFailuresOnlyInOn": 9,
+          "spendingHeldBack": 2212077,
+          "heldBackToProtectRent": 0,
+          "heldBackLaterUsedForDuesOrRent": 1007753,
+          "heldBackNeverNeeded": 1204324,
+          "heldBackNeverNeededStillInReserveAtEnd": 674103,
+          "usersWithMoreFailedRentThanOff": 14,
+          "extraFailedRentTransfersVsOff": 22,
+          "duesAndRentPaidThatFailedWithoutSafeDebit": 2183480,
+          "handPaidTransfersFailed": 334,
+          "avgReserveHeld": 7314,
+          "avgActuallyNeeded": 3970,
+          "bridges": {
+            "offered": 40,
+            "used": 29,
+            "refused": 9,
+            "repaidOnTime": 29
+          },
+          "failuresAvoided": {
+            "reserve": 346,
+            "plan": 57,
+            "bridge": 9,
+            "stillFailed": 9
+          }
+        },
+        "ON (AI)": {
+          "firstAttemptFailureRate": "0.3%",
+          "firstAttemptFailures": 14,
+          "emiOrInsuranceFailures": 5,
+          "bounceChargesPaid": 9000,
+          "newFailuresOnlyInOn": 5,
+          "spendingHeldBack": 3339287,
+          "heldBackToProtectRent": 999040,
+          "heldBackLaterUsedForDuesOrRent": 2044443,
+          "heldBackNeverNeeded": 1294844,
+          "heldBackNeverNeededStillInReserveAtEnd": 594743,
+          "usersWithMoreFailedRentThanOff": 3,
+          "extraFailedRentTransfersVsOff": 7,
+          "duesAndRentPaidThatFailedWithoutSafeDebit": 3067409,
+          "handPaidTransfersFailed": 192,
+          "avgReserveHeld": 6465,
+          "avgActuallyNeeded": 3955,
+          "bridges": {
+            "offered": 106,
+            "used": 64,
+            "refused": 27,
+            "repaidOnTime": 64
+          },
+          "failuresAvoided": {
+            "reserve": 308,
+            "plan": 84,
+            "bridge": 21,
+            "stillFailed": 8
+          }
+        }
+      }
+    },
+    "testUsersOnly": {
+      "users": 60,
+      "worlds": {
+        "OFF": {
+          "firstAttemptFailureRate": "10%",
+          "firstAttemptFailures": 144,
+          "emiOrInsuranceFailures": 69,
+          "bounceChargesPaid": 118000,
+          "newFailuresOnlyInOn": null,
+          "spendingHeldBack": 0,
+          "heldBackToProtectRent": null,
+          "heldBackLaterUsedForDuesOrRent": null,
+          "heldBackNeverNeeded": null,
+          "heldBackNeverNeededStillInReserveAtEnd": null,
+          "usersWithMoreFailedRentThanOff": null,
+          "extraFailedRentTransfersVsOff": null,
+          "duesAndRentPaidThatFailedWithoutSafeDebit": null,
+          "handPaidTransfersFailed": 118,
+          "avgReserveHeld": null,
+          "avgActuallyNeeded": null,
+          "bridges": null,
+          "failuresAvoided": null
+        },
+        "ON (rules)": {
+          "firstAttemptFailureRate": "0.6%",
+          "firstAttemptFailures": 8,
+          "emiOrInsuranceFailures": 0,
+          "bounceChargesPaid": 5500,
+          "newFailuresOnlyInOn": 2,
+          "spendingHeldBack": 758690,
+          "heldBackToProtectRent": 0,
+          "heldBackLaterUsedForDuesOrRent": 340996,
+          "heldBackNeverNeeded": 417694,
+          "heldBackNeverNeededStillInReserveAtEnd": 223348,
+          "usersWithMoreFailedRentThanOff": 4,
+          "extraFailedRentTransfersVsOff": 9,
+          "duesAndRentPaidThatFailedWithoutSafeDebit": 714497,
+          "handPaidTransfersFailed": 111,
+          "avgReserveHeld": 7509,
+          "avgActuallyNeeded": 4122,
+          "bridges": {
+            "offered": 12,
+            "used": 8,
+            "refused": 2,
+            "repaidOnTime": 8
+          },
+          "failuresAvoided": {
+            "reserve": 117,
+            "plan": 19,
+            "bridge": 3,
+            "stillFailed": 5
+          }
+        },
+        "ON (AI)": {
+          "firstAttemptFailureRate": "0.4%",
+          "firstAttemptFailures": 6,
+          "emiOrInsuranceFailures": 1,
+          "bounceChargesPaid": 4500,
+          "newFailuresOnlyInOn": 4,
+          "spendingHeldBack": 1140640,
+          "heldBackToProtectRent": 365123,
+          "heldBackLaterUsedForDuesOrRent": 684483,
+          "heldBackNeverNeeded": 456157,
+          "heldBackNeverNeededStillInReserveAtEnd": 204136,
+          "usersWithMoreFailedRentThanOff": 1,
+          "extraFailedRentTransfersVsOff": 4,
+          "duesAndRentPaidThatFailedWithoutSafeDebit": 1040238,
+          "handPaidTransfersFailed": 63,
+          "avgReserveHeld": 6568,
+          "avgActuallyNeeded": 4113,
+          "bridges": {
+            "offered": 28,
+            "used": 14,
+            "refused": 5,
+            "repaidOnTime": 14
+          },
+          "failuresAvoided": {
+            "reserve": 103,
+            "plan": 34,
+            "bridge": 5,
+            "stillFailed": 2
+          }
+        }
+      }
+    }
+  }
+}

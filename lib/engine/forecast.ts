@@ -4,10 +4,15 @@
 import { addDays, addMonths, dateIn, diffDays, monthOf, weekday, type ISODate } from "../sim/dates";
 import type { Mandate, MandateType, Persona, Transaction } from "../sim/types";
 import { FORECAST } from "./config";
+import type { DetectedCommitment } from "../ai/detectCommitments";
+import type { RiskContext } from "../ai/riskModel";
 
 export type ForecastDue = {
   date: ISODate;
+  /** P50 */
   amount: number;
+  /** P90, when the forecaster gives a range */
+  p90?: number;
   payee: string;
   type: MandateType | "hand_paid";
   priority: number;
@@ -18,9 +23,31 @@ export type ForecastDue = {
   source: "declared" | "detected";
 };
 
-export type ForecastIncome = { date: ISODate; amount: number; confidence: number; note?: string };
+export type ForecastIncome = { date: ISODate; amount: number; confidence: number; note?: string; p25?: number; p50?: number };
 
-export type Forecast = { asOf: ISODate; dues: ForecastDue[]; income: ForecastIncome[] };
+/** How the engine should size and fund the reserve for this user (AI forecaster only). */
+export type ForecastPolicy = {
+  /** cover dues this many days past the next expected income (late-income cover) */
+  lateCoverDays: number;
+  /** late-income cover for EMI and insurance (the dues that must never bounce) */
+  lateCoverDaysCritical?: number;
+  bufferPct: number;
+  livingFloor: number;
+  /** thin or irregular income: build the reserve gradually */
+  thinIncome: boolean;
+  /** max share of each income credit moved to the reserve (1 = no limit) */
+  topUpShareOfCredit: number;
+  /** thin income: at opt-in take only this share of what's available (build up from later credits) */
+  initialHoldShare?: number;
+  /** keep money for detected hand-paid commitments in the bank, safe from spending */
+  earmarkHandPaid: boolean;
+  /** keep aside hand-paid payments due within this many days even if income comes first (0 = until next income) */
+  handPaidLookaheadDays?: number;
+  /** on the due date, pay from the bank below the floor if the only alternative is a bounce */
+  lastResortSweep: boolean;
+};
+
+export type Forecast = { asOf: ISODate; dues: ForecastDue[]; income: ForecastIncome[]; policy?: ForecastPolicy };
 
 export type ForecastContext = {
   persona: Persona;
@@ -28,11 +55,18 @@ export type ForecastContext = {
   mandates: Mandate[];
   /** full transaction history; a forecaster must only look at dates <= asOf */
   transactions: Transaction[];
+  /** hand-paid commitments the user confirmed (or that are high-confidence) */
+  commitments?: DetectedCommitment[];
 };
 
 export interface Forecaster {
   readonly name: string;
   forecast(ctx: ForecastContext, asOf: ISODate, horizonDays?: number): Forecast;
+  /** optional: find hand-paid commitments in the history */
+  detectCommitments?(ctx: ForecastContext, asOf: ISODate): DetectedCommitment[];
+  /** optional: probability that a due fails if nothing is done */
+  scoreRisk?(ctx: RiskContext): number;
+  readonly riskThreshold?: number;
 }
 
 const median = (xs: number[]) => {

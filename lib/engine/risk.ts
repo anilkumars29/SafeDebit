@@ -19,6 +19,7 @@ export const SD_EVENT_TYPES = [
   "autopay_check_result",
   "mandate_paid_from_reserve",
   "mandate_failed",
+  "commitment_detected",
 ] as const;
 export type SdEventType = (typeof SD_EVENT_TYPES)[number];
 

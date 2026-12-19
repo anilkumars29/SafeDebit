@@ -368,7 +368,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "hand_paid_rent",
-    expectedOn: "Rule forecaster cannot see the hand-paid rent; reported honestly.",
+    expectedOn: "AI finds the ₹15,000 rent from the payment pattern, asks to confirm and keeps it aside; rent and EMI both go through (rules: EMI saved only by luck).",
     n: 6,
     title: "Rent paid by hand",
     story: "₹15,000 rent and ₹4,000 house help go by plain UPI transfer, with no mandate. The balance looks healthy on the 1st, but the EMI on the 8th bounces.",
@@ -462,7 +462,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: "irregular_income",
-    expectedOn: "Reported honestly: weekly income makes the reserve thin.",
+    expectedOn: "AI finds the rent and, on the 2nd, suggests paying it after the payout on the 7th; rent and EMI both go through (rules: rent bounces).",
     n: 8,
     title: "Irregular gig income",
     story: "Weekly delivery payouts swing between ₹4,000 and ₹9,500; a weak week leaves the two-wheeler EMI short.",

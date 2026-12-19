@@ -19,11 +19,15 @@ import { addDays, addMonths, dateIn, diffDays, eachDay, lastDay, monthOf, type I
 import { BOUNCE_CHARGE, RETRY_AFTER_DAYS } from "../sim/engine";
 import { MANDATE_PRIORITY, type DayRecord, type Mandate, type MandateExecution, type Transaction, type WorldRun, type WorldSpec } from "../sim/types";
 import { checkAffordability, type AffordabilityResult, type AutopayRequest } from "./affordability";
-import { bridgeAmountFor, checkEligibility, keyFactStatement, type Bridge, type KeyFactStatement } from "./bridge";
+import { bridgeAmountFor, checkEligibility, keyFactStatement, typicalMonthlyIncome, type Bridge, type KeyFactStatement } from "./bridge";
 import { DEFAULT_CONFIG, type EngineConfig } from "./config";
-import type { Forecast, Forecaster, ForecastContext } from "./forecast";
+import { recentHistory, type Forecast, type Forecaster, type ForecastContext, type ForecastPolicy } from "./forecast";
+import { kindLabel, monthlyIncomeOf, type DetectedCommitment } from "../ai/detectCommitments";
+import { incomeCv } from "../ai/forecastIncome";
+import { MODEL } from "../ai/model";
+import { riskLevel, type RiskLevel } from "../ai/riskModel";
 import { allocate, dateMoveFor, leastDamagePlan, type DueItem, type Fund } from "./priority";
-import { msg, type SdEvent } from "./risk";
+import { inr, msg, shortDay, type SdEvent } from "./risk";
 import { reserveTarget, Wallet, type LedgerEntry } from "./wallet";
 
 export type DecisionValue = "accept" | "decline";
@@ -32,7 +36,7 @@ export type DecisionMode = "auto" | "ask";
 export type Offer = {
   key: string;
   date: ISODate;
-  kind: "bridge" | "sip_pause" | "date_move" | "autopay";
+  kind: "bridge" | "sip_pause" | "date_move" | "autopay" | "confirm_commitment";
   message: string;
   dueKey?: string;
   mandateId?: string;
@@ -44,6 +48,7 @@ export type Offer = {
   kfs?: KeyFactStatement;
   affordability?: AffordabilityResult;
   request?: AutopayRequest;
+  commitment?: DetectedCommitment;
   decision?: DecisionValue;
   /** true when the decision was taken automatically (auto mode) */
   auto?: boolean;
@@ -61,9 +66,23 @@ export type DueStatus = {
   retry: boolean;
   /** above the e-mandate no-AFA limit: needs a one-time approval */
   needsApproval: boolean;
+  /** AI forecaster: probability this due fails if nothing is done */
+  risk?: number;
+  riskLevel?: RiskLevel;
 };
 
-export type DaySnapshot = { reserve: number; spendable: number; target: number; promisedThisMonth: number; statuses: DueStatus[] };
+export type KeptCommitment = { id: string; counterparty: string; kind: DetectedCommitment["kind"]; amount: number; nextDate?: ISODate; confidence: number; reason: string; confirmed: boolean };
+
+export type DaySnapshot = {
+  reserve: number;
+  spendable: number;
+  target: number;
+  promisedThisMonth: number;
+  statuses: DueStatus[];
+  /** AI: money kept in the bank for detected hand-paid commitments before the next income */
+  earmarked: number;
+  commitments: KeptCommitment[];
+};
 
 export type OnRun = WorldRun & {
   mode: "on";
@@ -78,6 +97,8 @@ export type OnRun = WorldRun & {
   haltedAt?: ISODate;
   daily: Record<ISODate, DaySnapshot>;
   spendHeldBack: Record<ISODate, number>;
+  spendHeldBackForRent: Record<ISODate, number>;
+  detectedCommitments: DetectedCommitment[];
 };
 
 export type RunOnOptions = {
@@ -108,7 +129,25 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
   const cfg = opts.config ?? DEFAULT_CONFIG;
   const decisions = opts.decisions ?? {};
   const mode = opts.decisionMode ?? "auto";
-  const forecaster = opts.forecaster;
+  // Same forecaster, memoised per run: the engine asks the same question several times a day.
+  const base = opts.forecaster;
+  const fcCache = new Map<string, Forecast>();
+  const forecaster: Forecaster = {
+    name: base.name,
+    riskThreshold: base.riskThreshold,
+    forecast: (c, asOf, horizon = 45) => {
+      const k = `${asOf}|${horizon}|${c.transactions.length}|${c.mandates.length}|${(c.commitments ?? []).map((x) => x.id).join(",")}`;
+      let hit = fcCache.get(k);
+      if (!hit) {
+        hit = base.forecast(c, asOf, horizon);
+        if (fcCache.size > 64) fcCache.clear();
+        fcCache.set(k, hit);
+      }
+      return hit;
+    },
+    detectCommitments: base.detectCommitments?.bind(base),
+    scoreRisk: base.scoreRisk?.bind(base),
+  };
   const optIn = opts.optInDate < spec.start ? spec.start : opts.optInDate;
   const persona = spec.persona;
   const handPayees = new Set(spec.handPaid.map((h) => h.payee));
@@ -167,18 +206,30 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
   const planned = new Set<string>();
   const daily: Record<ISODate, DaySnapshot> = {};
   const heldBack: Record<ISODate, number> = {};
+  /** AI: bank money ring-fenced for a specific EMI/insurance due */
+  const holdInBank = new Map<string, { date: ISODate; amount: number }>();
+  /** hand-paid payee -> date the user agreed to pay on instead */
+  const handPaidDefer = new Map<string, ISODate>();
+  const deferred = new Map<ISODate, Transaction[]>();
+  /** part of heldBack that only protected a detected hand-paid commitment (rent etc.) */
+  const heldBackForRent: Record<ISODate, number> = {};
   let seq = 0;
   let haltedAt: ISODate | undefined;
   /** while an EMI/insurance due is at risk, spends may not take the bank below the living floor */
   const protect: { until: ISODate | null } = { until: null };
+  // AI: hand-paid commitments found in history; only confirmed or high-confidence ones are used
+  const cm = { detected: [] as DetectedCommitment[], confirmed: new Set<string>(), rejected: new Set<string>(), offered: new Set<string>() };
+  const included = () => cm.detected.filter((c) => !cm.rejected.has(c.id) && (cm.confirmed.has(c.id) || c.confidence >= MODEL.detector.autoInclude));
+  const state: { policy?: ForecastPolicy } = {};
+  const floorNow = () => state.policy?.livingFloor ?? cfg.reserve.livingFloor;
 
-  const ctx = (): ForecastContext => ({ persona, mandates, transactions: txs });
+  const ctx = (): ForecastContext => ({ persona, mandates, transactions: txs, commitments: included() });
   const newId = (d: ISODate) => `${persona.id}-${d.replaceAll("-", "")}-S${String(++seq).padStart(4, "0")}`;
   const ev = (e: SdEvent) => sd.push(e);
   const effDate = (d: Due) => (d.attempt === 1 ? (moved.get(d.key) ?? d.date) : d.date);
 
-  const resolve = (o: Offer): DecisionValue | undefined => {
-    const v = decisions[o.key] ?? (mode === "auto" ? "accept" : undefined);
+  const resolve = (o: Offer, autoValue: DecisionValue = "accept"): DecisionValue | undefined => {
+    const v = decisions[o.key] ?? (mode === "auto" ? autoValue : undefined);
     o.decision = v;
     o.auto = decisions[o.key] === undefined && v !== undefined;
     offers.push(o);
@@ -188,7 +239,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
 
   /** Confident future income, net of what must first refill the bank up to the living floor. */
   const confidentInflows = (fc: Forecast, after: ISODate): Fund[] => {
-    let gap = Math.max(0, cfg.reserve.livingFloor - bank);
+    let gap = Math.max(0, (fc.policy?.livingFloor ?? cfg.reserve.livingFloor) - bank);
     const out: Fund[] = [];
     for (const i of fc.income) {
       if (i.confidence < cfg.forecast.minIncomeConfidence || i.date <= after) continue;
@@ -225,8 +276,9 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     return out.sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority);
   };
 
-  const topUp = (d: ISODate, reason: string) => {
+  const topUp = (d: ISODate, reason: string, incomeToday: number) => {
     const fc = forecaster.forecast(ctx(), d);
+    state.policy = fc.policy;
     const { target, handPaidBeforeIncome } = reserveTarget(forecaster, ctx(), d, cfg, fc);
     // known dues the forecaster can't see: retries and dues moved past their original date
     const extraAhead = dues
@@ -234,8 +286,12 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       .reduce((s, x) => s + x.amount, 0);
     const goal = target + extraAhead;
     const need = Math.max(0, goal - wallet.reserve);
-    const avail = Math.max(0, bank - cfg.reserve.livingFloor - handPaidBeforeIncome);
-    const amt = Math.min(need, avail, wallet.headroom);
+    const avail = Math.max(0, bank - floorNow() - handPaidBeforeIncome);
+    // thin income: build the reserve gradually from each credit instead of one large hold
+    const share = fc.policy?.topUpShareOfCredit ?? 1;
+    const initial = incomeToday === 0 ? (fc.policy?.initialHoldShare ?? 1) : 1;
+    const gradual = Math.min(share < 1 ? Math.floor((incomeToday > 0 ? incomeToday : avail) * share) : Infinity, initial < 1 ? Math.floor(avail * initial) : Infinity);
+    const amt = Math.min(need, avail, wallet.headroom, gradual);
     if (amt <= 0) return;
     bank -= amt;
     txs.push({ id: newId(d), date: d, amount: amt, direction: "debit", category: "wallet_topup", counterparty: RESERVE_NAME, channel: "bank_transfer", status: "success", account: "bank", note: reason });
@@ -259,6 +315,52 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     mandates.push(m);
     byId.set(m.id, m);
     for (let ym = startMonth; ym <= monthOf(lastDay(addMonths(monthOf(spec.end), 1))); ym = addMonths(ym, 1)) dues.push(mkDue(m, dateIn(ym, m.dueDay), req.amount));
+  };
+
+  /** AI: probability the due fails if nothing is done (undefined for the rule forecaster). */
+  const riskOf = (due: Due, fc: Forecast, d: ISODate, items: Due[]): number | undefined => {
+    if (!forecaster.scoreRisk) return undefined;
+    const expectedInflow = fc.income.filter((i) => i.date > d && i.date <= due.date).reduce((s, i) => s + i.amount, 0);
+    const otherDues =
+      items.filter((x) => x.key !== due.key && (x.date < due.date || (x.date === due.date && x.priority < due.priority))).reduce((s, x) => s + x.amount, 0) +
+      fc.dues.filter((x) => x.type === "hand_paid" && x.date <= due.date).reduce((s, x) => s + x.amount, 0);
+    const next = fc.income.find((i) => i.date > d);
+    return forecaster.scoreRisk({
+      asOf: d,
+      dueDate: due.date,
+      amount: due.amount,
+      type: due.type,
+      funds: wallet.reserve + wallet.spendable + Math.max(0, bank - floorNow()),
+      expectedInflow,
+      otherDues,
+      daysToIncome: next ? diffDays(next.date, d) : 45,
+      incomeCV: incomeCv(txs, d),
+      monthlyIncome: monthlyIncomeOf(txs, d),
+      history: recentHistory(txs, d, 95),
+    });
+  };
+
+  /** AI: look for hand-paid commitments at opt-in and on the 1st of each month; ask the user to confirm. */
+  const detectStep = (d: ISODate) => {
+    if (!forecaster.detectCommitments || !(d === optIn || d.endsWith("-01"))) return;
+    cm.detected = forecaster.detectCommitments({ persona, mandates, transactions: txs }, d);
+    for (const c of cm.detected) {
+      if (cm.offered.has(c.id)) continue;
+      cm.offered.add(c.id);
+      const label = kindLabel(c.kind);
+      const o: Offer = { key: `confirm_commitment:${c.id}`, date: d, kind: "confirm_commitment", message: `We found a regular payment: ${c.reason}. Is this your ${label}?`, payee: c.counterparty, amount: c.typicalAmount, commitment: c };
+      ev({ date: d, type: "commitment_detected", message: o.message, decisionKey: o.key, payload: { commitment: c } });
+      // auto mode = the simulated user answers honestly
+      const truth = spec.handPaid.some((h) => h.payee === c.counterparty);
+      const v = resolve(o, truth ? "accept" : "decline");
+      if (v === "accept") {
+        cm.confirmed.add(c.id);
+        ev({ date: d, type: "plan_accepted", message: `Got it. We'll keep about ₹${c.typicalAmount.toLocaleString("en-IN")} aside for your ${label} each month.`, decisionKey: o.key });
+      } else if (v === "decline") {
+        cm.rejected.add(c.id);
+        ev({ date: d, type: "plan_declined", message: `Okay, we'll ignore payments to ${c.counterparty}.`, decisionKey: o.key });
+      }
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -287,20 +389,79 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     }
 
     const fc = forecaster.forecast(ctx(), d);
+    state.policy = fc.policy;
     const inflows = confidentInflows(fc, d);
     const allInflowDates = fc.income.filter((i) => i.date > d).map((i) => i.date);
     const items = projectedDues(fc, d).filter((x) => !paused.has(x.key));
     const funds: Fund[] = [{ from: d, amount: wallet.reserve + wallet.spendable, source: "reserve" }, ...inflows];
     const cover = allocate(funds, items);
+    const risk = new Map(items.map((x) => [x.key + x.date, riskOf(x, fc, d, items)]));
+    const threshold = forecaster.riskThreshold ?? 0;
+    // the risk score quiets low-priority alerts; an EMI or insurance shortfall is always acted on
+    const bankAboveFloor = Math.max(0, bank - floorNow());
+    const risky = (x: Due) => {
+      if (!forecaster.scoreRisk) return true; // rules: act on every projected gap
+      const r = risk.get(x.key + x.date) ?? 1;
+      if (x.type === "EMI" || x.type === "insurance") return r >= threshold || (cover.get(x.key)?.shortfall ?? 0) > bankAboveFloor;
+      return r >= threshold;
+    };
 
     // spend protection: an EMI or insurance due in the next 7 days is short
-    const critical = items.filter((x) => (x.type === "EMI" || x.type === "insurance") && (cover.get(x.key)?.shortfall ?? 0) > 0 && diffDays(x.date, d) <= cfg.plan.protectSpendDays);
+    const critical = items.filter((x) => (x.type === "EMI" || x.type === "insurance") && (cover.get(x.key)?.shortfall ?? 0) > 0 && risky(x) && diffDays(x.date, d) <= cfg.plan.protectSpendDays);
     protect.until = critical.length ? critical.reduce((m, x) => (x.date > m ? x.date : m), critical[0].date) : null;
+
+    // AI foresight for hand-paid commitments: if the bank won't hold the rent on its usual
+    // date but income lands a few days later, suggest paying it after the income
+    if (state.policy?.earmarkHandPaid) {
+      for (const hp of fc.dues.filter((x) => x.type === "hand_paid")) {
+        const daysTo = diffDays(hp.date, d);
+        const key = `date_move:hp:${hp.payee}@${monthOf(hp.date)}`;
+        if (daysTo < 1 || daysTo > cfg.plan.actionWindowDays || planned.has(key) || handPaidDefer.has(hp.payee)) continue;
+        const before = fc.income.filter((i) => i.date > d && i.date <= hp.date).reduce((s, i) => s + i.amount, 0); // credits land before hand-paid payments
+        if (bank + before >= hp.amount) continue;
+        planned.add(key);
+        const next = fc.income.find((i) => i.date > hp.date && i.confidence >= cfg.forecast.minIncomeConfidence);
+        if (!next || diffDays(next.date, hp.date) > cfg.plan.maxDateMoveDays || bank + before + next.amount < hp.amount) {
+          ev({ date: d, type: "shortfall_predicted", stage: `T-${daysTo}`, message: `Heads up: your usual ${inr(hp.amount)} payment to ${hp.payee} around ${shortDay(hp.date)} may not go through: you'll have about ${inr(bank + before)}.`, payload: { handPaid: hp.payee } });
+          continue;
+        }
+        const o: Offer = {
+          key,
+          date: d,
+          kind: "date_move",
+          dueType: "rent",
+          payee: hp.payee,
+          amount: hp.amount,
+          dueDate: hp.date,
+          newDate: next.date,
+          message: `You usually pay ${hp.payee} ${inr(hp.amount)} around ${shortDay(hp.date)}, but you'll have only about ${inr(bank + before)} until your income on ${shortDay(next.date)}. Pay on ${shortDay(next.date)} instead?`,
+        };
+        ev({ date: d, type: "date_move_suggested", message: o.message, decisionKey: key, payload: { handPaid: hp.payee, newDate: next.date } });
+        const v = resolve(o);
+        if (v === "accept") {
+          handPaidDefer.set(hp.payee, next.date);
+          ev({ date: d, type: "plan_accepted", message: msg.planAccepted(`we'll remind you to pay ${hp.payee} on ${shortDay(next.date)}, and keep that money safe until then`), decisionKey: key });
+        } else if (v === "decline") ev({ date: d, type: "plan_declined", message: msg.planDeclined(`change when you pay ${hp.payee}`), decisionKey: key });
+      }
+    }
 
     // alerts + least-damage plan for dues inside the action window
     const atRisk = items
       .map((due) => ({ due, shortfall: cover.get(due.key)?.shortfall ?? 0 }))
-      .filter(({ due, shortfall }) => shortfall > 0 && diffDays(due.date, d) >= 1 && diffDays(due.date, d) <= cfg.plan.actionWindowDays);
+      .filter(({ due, shortfall }) => shortfall > 0 && risky(due) && diffDays(due.date, d) >= 1 && diffDays(due.date, d) <= cfg.plan.actionWindowDays);
+
+    if (forecaster.scoreRisk) {
+      for (const due of items) {
+        const daysTo = diffDays(due.date, d);
+        const r = risk.get(due.key + due.date) ?? 0;
+        const short = cover.get(due.key)?.shortfall ?? 0;
+        const k = `${due.key}:early-warning`;
+        if (daysTo >= 4 && daysTo <= 7 && short > 0 && r >= threshold && !alerted.has(k)) {
+          alerted.add(k);
+          ev({ date: d, type: "shortfall_predicted", stage: `T-${daysTo}`, message: `Early warning (${Math.round(r * 100)}% risk): your ${inr(due.amount)} ${due.type} to ${due.payee} on ${shortDay(due.date)} may fall short by ${inr(short)}.`, payload: { dueKey: due.key, shortfall: short, risk: r, early: true } });
+        }
+      }
+    }
 
     for (const { due, shortfall } of atRisk) {
       const daysTo = diffDays(due.date, d);
@@ -328,13 +489,19 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
         offerDateMove(d, due, action.newDate, action.reason);
       } else if (action.kind === "no_fix") {
         ev({ date: d, type: "shortfall_predicted", stage: "no_fix", message: `${action.reason} Your ${due.payee} payment may bounce.`, payload: { dueKey: due.key } });
+      } else if (forecaster.scoreRisk && action.shortfall <= bankAboveFloor) {
+        // AI: the money is in the bank now but spending would drain it; ring-fence it
+        // in the bank (moved to the reserve just before the debit) instead of lending
+        holdInBank.set(due.key, { date: due.date, amount: action.shortfall });
+        ev({ date: d, type: "shortfall_predicted", stage: "held_in_bank", message: `We'll keep ${inr(action.shortfall)} of your bank balance aside so your ${inr(due.amount)} ${due.type === "EMI" ? "EMI" : "premium"} to ${due.payee} goes through on ${shortDay(due.date)}.`, payload: { dueKey: due.key, shortfall: action.shortfall } });
       } else {
         // EMI / insurance: bridge, or fall back to the least-damage plan
         const amount = bridgeAmountFor(action.shortfall, cfg);
         const elig = checkEligibility(amount, { asOf: d, bridges, executions: execs, transactions: txs }, cfg);
         if (elig.eligible) {
           const repay = allInflowDates[0] ?? addDays(d, 30);
-          const kfs = keyFactStatement(amount, due.payee, repay, cfg);
+          const upTo = Math.max(amount, Math.min(cfg.bridge.maxAmount, Math.floor(typicalMonthlyIncome(txs, d) * cfg.bridge.maxShareOfMonthlyIncome / cfg.bridge.roundTo) * cfg.bridge.roundTo));
+          const kfs = keyFactStatement(amount, due.payee, repay, cfg, upTo);
           const o: Offer = { key: `bridge:${due.key}`, date: d, kind: "bridge", message: msg.bridgeOffered(amount, kfs.fee, due.payee, due.type), dueKey: due.key, mandateId: due.mandateId, payee: due.payee, dueType: due.type, amount, dueDate: due.date, kfs };
           ev({ date: d, type: "bridge_offered", message: o.message, decisionKey: o.key, payload: { kfs, dueKey: due.key } });
           const v = resolve(o);
@@ -369,15 +536,31 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
         shortfall,
         retry: x.attempt === 2,
         needsApproval: x.amount > cfg.regulatory.recurringNoAfaLimit,
+        ...(forecaster.scoreRisk ? (() => {
+          const r = paused.has(x.key) ? 0 : (risk.get(x.key + x.date) ?? riskOf(x, fc, d, after) ?? 0);
+          return { risk: r, riskLevel: riskLevel(r, threshold) };
+        })() : {}),
       };
     });
-    const { target } = reserveTarget(forecaster, ctx(), d, cfg, fc);
+    const { target, handPaidBeforeIncome } = reserveTarget(forecaster, ctx(), d, cfg, fc);
+    const confirmedIds = cm.confirmed;
     daily[d] = {
       reserve: wallet.reserve,
       spendable: wallet.spendable,
       target,
       promisedThisMonth: promisedThisMonth(statuses, d, new Set()),
       statuses,
+      earmarked: fc.policy?.earmarkHandPaid ? handPaidBeforeIncome : 0,
+      commitments: included().map((c) => ({
+        id: c.id,
+        counterparty: c.counterparty,
+        kind: c.kind,
+        amount: c.typicalAmount,
+        nextDate: fc.dues.find((x) => x.type === "hand_paid" && x.payee === c.counterparty)?.date,
+        confidence: c.confidence,
+        reason: c.reason,
+        confirmed: confirmedIds.has(c.id),
+      })),
     };
   };
 
@@ -412,14 +595,19 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       wallet.consent(d, mandates.length);
       ev({ date: d, type: "autopays_moved", message: msg.moved(mandates.length), payload: { mandates: mandates.map((m) => m.id) } });
     }
+    detectStep(d);
 
     // 1. credits; on income: repay bridges, recover charges, top up the reserve
     let income = false;
+    let incomeToday = 0;
     for (const c of todays.filter((t) => t.direction === "credit")) {
       txs.push({ ...c });
       bank += c.amount;
       cr += c.amount;
-      if (c.category === "salary" || c.category === "payout") income = true;
+      if (c.category === "salary" || c.category === "payout") {
+        income = true;
+        incomeToday += c.amount;
+      }
     }
     if (income) {
       for (const b of bridges) {
@@ -445,12 +633,22 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     }
     if (income || d === optIn) {
       const before = bank;
-      topUp(d, income ? "Income landed: topping up for upcoming dues" : "SafeDebit switched on: initial reserve");
+      topUp(d, income ? "Income landed: topping up for upcoming dues" : "SafeDebit switched on: initial reserve", incomeToday);
       db += before - bank;
     }
 
     // 2. hand-paid commitments (from the bank, as before)
+    const handPaidToday: Transaction[] = [...(deferred.get(d) ?? [])];
     for (const h of todays.filter(isHandPaid)) {
+      const until = handPaidDefer.get(h.counterparty);
+      if (until && until > d) {
+        deferred.set(until, [...(deferred.get(until) ?? []), { ...h, date: until, note: `Paid on ${until} as agreed (usually ${d})` }]);
+        continue;
+      }
+      handPaidToday.push(h);
+    }
+    for (const h of handPaidToday) {
+      if (handPaidDefer.get(h.counterparty) === d) handPaidDefer.delete(h.counterparty);
       const ok = bank >= h.amount;
       txs.push({ ...h, status: ok ? "success" : "failed" });
       if (ok) {
@@ -460,14 +658,19 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     }
 
     // 3. everyday spends: same wants as OFF, but reserve money can't be spent
-    const floor = protect.until && d <= protect.until ? cfg.reserve.livingFloor : 0;
+    for (const [k, h] of holdInBank) if (h.date < d) holdInBank.delete(k);
+    const ringFenced = [...holdInBank.values()].reduce((sum, h) => sum + h.amount, 0);
+    const autopayFloor = (protect.until && d <= protect.until ? floorNow() : 0) + (ringFenced ? floorNow() + ringFenced : 0);
+    // money for detected rent / help stays in the bank, safe from everyday spending
+    const earmark = state.policy?.earmarkHandPaid && included().length ? reserveTarget(forecaster, ctx(), d, cfg).handPaidBeforeIncome : 0;
     for (const s of todays.filter(isSpend)) {
-      if (bank - s.amount >= floor) {
+      if (bank - s.amount >= autopayFloor + earmark) {
         txs.push({ ...s, status: "success" });
         bank -= s.amount;
         db += s.amount;
       } else {
         heldBack[d] = (heldBack[d] ?? 0) + s.amount;
+        if (bank - s.amount >= autopayFloor) heldBackForRent[d] = (heldBackForRent[d] ?? 0) + s.amount;
       }
     }
 
@@ -480,7 +683,13 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       // pre-debit top-up: if the reserve is short (e.g. a bill came in higher than
       // forecast), move the gap from the bank, still never below the living floor
       const gap = job.amount - (wallet.reserve + wallet.spendable);
-      const sweep = Math.min(Math.max(0, gap), Math.max(0, bank - cfg.reserve.livingFloor), wallet.headroom);
+      let sweep = Math.min(Math.max(0, gap), Math.max(0, bank - floorNow()), wallet.headroom);
+      // An accepted bridge covers the real gap on the day, up to its limit (shown in the KFS).
+      const bridgeCap = bridgeFor.has(job.key) ? (bridgeFor.get(job.key)!.offer.kfs?.upTo ?? bridgeFor.get(job.key)!.amount) : 0;
+      // AI policy, last resort: if bank-above-floor + bridge still can't cover it, pay from the bank
+      // below the floor (exactly what would have happened without SafeDebit), so we never cause a failure.
+      const stillShort = gap - sweep - bridgeCap;
+      if (state.policy?.lastResortSweep && stillShort > 0 && bank - sweep >= stillShort) sweep = Math.min(sweep + stillShort, wallet.headroom);
       if (sweep > 0) {
         bank -= sweep;
         db += sweep;
@@ -489,7 +698,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
         ev({ date: d, type: "reserve_topped_up", message: `₹${sweep.toLocaleString("en-IN")} moved to your reserve just before the ${job.payee} debit so it goes through.`, payload: { amount: sweep, preDebit: true } });
       }
       const avail = wallet.reserve + wallet.spendable;
-      const bridge = bridgeFor.get(job.key)?.amount ?? 0;
+      const bridge = bridgeCap;
       const base = { mandateId: job.mandateId, type: job.type, payee: job.payee, dueDate: job.origDate, date: d, attempt: job.attempt, amount: job.amount, balanceBefore: avail };
       const tx = (amount: number, status: Transaction["status"], account: Transaction["account"], note: string): Transaction => ({
         id: newId(d),
@@ -573,7 +782,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     dues: allDues,
     mode: "on",
     optInDate: optIn,
-    forecaster: forecaster.name,
+    forecaster: base.name,
     ledger: wallet.ledger,
     sdEvents: sd,
     offers,
@@ -582,5 +791,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     haltedAt,
     daily,
     spendHeldBack: heldBack,
+    spendHeldBackForRent: heldBackForRent,
+    detectedCommitments: cm.detected,
   };
 }

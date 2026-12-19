@@ -109,6 +109,20 @@ export default function HomeScreen({ view, simDateLabel, status, offers, onDecid
             <div className="col-span-2 rounded-2xl bg-mist px-4 py-2.5 text-sm text-navy">
               Money already promised this month: <b>{inr(sd.promisedThisMonth)}</b>
             </div>
+            {sd.commitments.map((c) => (
+              <div key={c.id} className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+                <span className="min-w-0">
+                  <span className="block font-semibold">
+                    {c.kind === "rent" ? "Rent" : c.kind === "house_help" ? "House help" : c.kind === "family_support" ? "Money home" : "Regular payment"} to {c.counterparty}
+                  </span>
+                  <span className="text-xs opacity-80">
+                    {c.nextDate ? `next around ${shortDate(c.nextDate)} · ` : ""}
+                    {sd.earmarked > 0 && c.nextDate ? "kept safe in your bank" : "SafeDebit plans for it"}
+                  </span>
+                </span>
+                <span className="shrink-0 font-bold">~{inr(c.amount)}</span>
+              </div>
+            ))}
           </section>
         ) : (
           <section className="rounded-3xl bg-navy p-5 text-white shadow-md">
@@ -140,6 +154,11 @@ export default function HomeScreen({ view, simDateLabel, status, offers, onDecid
                     {inr(u.amount)}
                   </span>
                   {u.status && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${DUE_CHIP[u.status].cls}`}>{DUE_CHIP[u.status].label}</span>}
+                  {u.riskLevel && u.risk !== undefined && u.status !== "paused" && (
+                    <span className={`text-[10px] font-semibold ${u.riskLevel === "high" ? "text-red-600" : u.riskLevel === "medium" ? "text-amber-600" : "text-slate-400"}`}>
+                      {u.riskLevel} risk if nothing is done · {Math.round(u.risk * 100)}%
+                    </span>
+                  )}
                 </span>
               </li>
             ))}

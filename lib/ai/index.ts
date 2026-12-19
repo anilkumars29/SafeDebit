@@ -1,3 +1,8 @@
-// AI layer (later phase): predicting upcoming EMIs, SIPs, premiums and bills,
-// plus voice alerts. Never does money math; that lives in lib/engine.
-export {};
+// AI layer: predictions with confidence only. Never moves money (that is lib/engine).
+export * from "./stats";
+export * from "./model";
+export * from "./detectCommitments";
+export * from "./forecastDues";
+export * from "./forecastIncome";
+export * from "./riskModel";
+export * from "./AIForecaster";

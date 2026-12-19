@@ -49,8 +49,12 @@ export function mandateAmount(spec: WorldSpec, m: Mandate, ym: string): number {
   if (m.amount.kind === "fixed") return m.amount.value;
   const r = rng(spec.seed, `amt:${m.id}:${ym}`);
   const { typical, min, max } = m.amount;
-  return Math.min(max, Math.max(min, roundTo(typical * r.range(0.85, 1.15), 10)));
+  const season = /electric|power/i.test(m.payee) ? ELECTRICITY_SEASON[Number(ym.slice(5)) - 1] : 1;
+  return Math.min(max, Math.max(min, roundTo(typical * season * r.range(0.85, 1.15), 10)));
 }
+
+/** Electricity bills peak in the Indian summer (Mar-Jun). Illustrative month-of-year multipliers, Jan..Dec. */
+export const ELECTRICITY_SEASON = [0.9, 0.95, 1.1, 1.3, 1.35, 1.1, 0.95, 0.95, 0.95, 1.0, 0.9, 0.9];
 
 export function isDueIn(m: Mandate, ym: string): boolean {
   if (m.startMonth && ym < m.startMonth) return false;

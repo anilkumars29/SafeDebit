@@ -12,11 +12,13 @@ import { runWorld } from "./engine";
 import { isScenarioId, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
 import type { Mandate, MandateExecution, PendingRefund, Persona, SimEventRecord, Transaction, WorldRun } from "./types";
 import { RuleForecaster, type Forecaster } from "../engine/forecast";
-import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type OnRun, type Offer } from "../engine/simulateOn";
+import { AIForecaster } from "../ai/AIForecaster";
+import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type KeptCommitment, type OnRun, type Offer } from "../engine/simulateOn";
+import type { DetectedCommitment } from "../ai/detectCommitments";
 import type { SdEvent } from "../engine/risk";
 import type { Bridge } from "../engine/bridge";
 
-export type { DecisionMode, DecisionValue, DueStatus, OnRun, Offer, SdEvent, Bridge };
+export type { DecisionMode, DecisionValue, DueStatus, OnRun, Offer, SdEvent, Bridge, KeptCommitment, DetectedCommitment };
 
 export * from "./types";
 export { SCENARIOS, SCENARIO_IDS, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
@@ -66,18 +68,22 @@ export type Mode = "off" | "on";
 export type SimOptions = {
   decisions?: Record<string, DecisionValue>;
   decisionMode?: DecisionMode;
-  forecaster?: Forecaster;
+  /** "ai" (default) or "rules", or any Forecaster instance */
+  forecaster?: Forecaster | ForecasterName;
 };
 
 const onCache = new Map<string, OnRun>();
-const defaultForecaster = new RuleForecaster();
+export type ForecasterName = "rules" | "ai";
+const FORECASTERS: Record<ForecasterName, Forecaster> = { rules: new RuleForecaster(), ai: new AIForecaster() };
+export const DEFAULT_FORECASTER: ForecasterName = "ai";
 
 export function optInDate(id: ScenarioId, demoMonth: YearMonth) {
   return dateIn(demoMonth, SCENARIO_BY_ID[id].optInDay ?? 1);
 }
 
 export function runScenarioOn(id: ScenarioId, demoMonth: YearMonth, opts: SimOptions = {}): OnRun {
-  const forecaster = opts.forecaster ?? defaultForecaster;
+  const f = opts.forecaster ?? DEFAULT_FORECASTER;
+  const forecaster = typeof f === "string" ? FORECASTERS[f] : f;
   const decisions = opts.decisions ?? {};
   const key = `${id}@${demoMonth}|${forecaster.name}|${opts.decisionMode ?? "auto"}|${JSON.stringify(Object.entries(decisions).sort())}`;
   let hit = onCache.get(key);
@@ -101,6 +107,9 @@ export type UpcomingDue = {
   status?: DueStatus["status"];
   shortfall?: number;
   needsApproval?: boolean;
+  /** AI forecaster: probability it fails if nothing is done */
+  risk?: number;
+  riskLevel?: "low" | "medium" | "high";
 };
 
 export type SafeDebitView = {
@@ -118,6 +127,12 @@ export type SafeDebitView = {
   haltedAt?: ISODate;
   bridges: Bridge[];
   spendHeldBack: number; // up to simDate
+  forecaster: string;
+  /** AI: money kept in the bank for detected rent / help before the next income */
+  earmarked: number;
+  commitments: KeptCommitment[];
+  /** AI: every hand-paid pattern found, incl. ones awaiting confirmation */
+  detected: DetectedCommitment[];
 };
 
 export type RefundStatus = PendingRefund & { status: "not_started" | "pending" | "landed" };
@@ -191,7 +206,7 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
         if (s.date <= date || s.date > until) continue;
         const m = mandates.get(s.mandateId);
         if (!m) continue;
-        upcoming.push({ mandate: m, date: s.date, amount: s.amount, estimated: m.amount.kind === "variable", retry: s.retry, status: s.status, shortfall: s.shortfall, needsApproval: s.needsApproval });
+        upcoming.push({ mandate: m, date: s.date, amount: s.amount, estimated: m.amount.kind === "variable", retry: s.retry, status: s.status, shortfall: s.shortfall, needsApproval: s.needsApproval, risk: s.risk, riskLevel: s.riskLevel });
       }
     }
     safedebit = {
@@ -208,6 +223,10 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
       haltedAt: run.haltedAt,
       bridges: run.bridges.filter((b) => (b.usedOn ?? b.offeredOn) <= date),
       spendHeldBack: Object.entries(run.spendHeldBack).filter(([d]) => d <= date).reduce((s, [, v]) => s + v, 0),
+      forecaster: run.forecaster,
+      earmarked: snap?.earmarked ?? 0,
+      commitments: snap?.commitments ?? [],
+      detected: run.detectedCommitments,
     };
   }
 

@@ -16,7 +16,7 @@ export async function runImpact(forecaster: Forecaster, outName: string) {
   const users = generateCohort({ count: Number(process.env.COHORT_USERS ?? 200), endMonth, months: 9 });
 
   const sum = (a: WorldMetrics, b: WorldMetrics): WorldMetrics => Object.fromEntries(Object.keys(a).map((k) => [k, a[k as keyof WorldMetrics] + b[k as keyof WorldMetrics]])) as WorldMetrics;
-  const zero: WorldMetrics = { firstAttempts: 0, failedFirstAttempts: 0, failedEmiOrInsurance: 0, failedDebits: 0, bounceCharges: 0, bridgesUsed: 0, bridgesRepaidOnTime: 0, bridgeFees: 0, spendHeldBack: 0, handPaidFailed: 0 };
+  const zero: WorldMetrics = { firstAttempts: 0, failedFirstAttempts: 0, failedEmiOrInsurance: 0, failedDebits: 0, bounceCharges: 0, bridgesUsed: 0, bridgesRepaidOnTime: 0, bridgeFees: 0, spendHeldBack: 0, spendHeldBackForRent: 0, handPaidFailed: 0 };
   let off = { ...zero };
   let on = { ...zero };
   const avoided = { reserve: 0, plan: 0, bridge: 0, stillFailed: 0 };

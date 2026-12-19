@@ -9,6 +9,8 @@ import { DEFAULT_CONFIG, type EngineConfig } from "./config";
 export type KeyFactStatement = {
   lender: string;
   amount: number;
+  /** the bridge may cover the actual gap on the due date, up to this limit */
+  upTo: number;
   fee: number;
   totalRepayable: number;
   repaymentDate: ISODate;
@@ -66,18 +68,19 @@ export function bridgeAmountFor(shortfall: number, cfg: EngineConfig = DEFAULT_C
   return Math.ceil(shortfall / cfg.bridge.roundTo) * cfg.bridge.roundTo;
 }
 
-export function keyFactStatement(amount: number, payee: string, repaymentDate: ISODate, cfg: EngineConfig = DEFAULT_CONFIG): KeyFactStatement {
+export function keyFactStatement(amount: number, payee: string, repaymentDate: ISODate, cfg: EngineConfig = DEFAULT_CONFIG, upTo = amount): KeyFactStatement {
   const fee = cfg.bridge.flatFee;
   return {
     lender: cfg.bridge.lender,
     amount,
+    upTo: Math.max(amount, upTo),
     fee,
     totalRepayable: amount + fee,
     repaymentDate,
     repaymentSource: "Deducted automatically from your next income credit",
     paidTo: payee,
     disbursal: `Paid directly to ${payee}. Never credited to your wallet or bank.`,
-    feeNote: "Flat fee, illustrative for this prototype. No interest if repaid on the date above.",
+    feeNote: `Flat fee, illustrative for this prototype. If the bill or your balance changes, the bridge covers the actual gap, never more than ₹${Math.max(amount, upTo).toLocaleString("en-IN")}; you repay exactly what was used plus the fee.`,
   };
 }
 

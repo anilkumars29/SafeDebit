@@ -84,11 +84,20 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
 
-  const { ref, scenarioKey, mode, decisionMode, decisions, view, phase3Ready } = useWorld(state);
+  const { ref, scenarioKey, mode, decisionMode, forecaster, decisions, view, phase3Ready, phase4Ready } = useWorld(state);
   const scenarioId = ref!.id;
   const demoMonth = ref!.demoMonth;
   const sr = useMemo(() => runScenario(scenarioId, demoMonth), [scenarioId, demoMonth]);
-  const onRun = useMemo(() => runScenarioOn(scenarioId, demoMonth, { decisions, decisionMode }), [scenarioId, demoMonth, decisions, decisionMode]);
+  const onRun = useMemo(() => runScenarioOn(scenarioId, demoMonth, { decisions, decisionMode, forecaster }), [scenarioId, demoMonth, decisions, decisionMode, forecaster]);
+  const riskByDate = useMemo(() => {
+    const m = new Map<string, { risk: number; level: string }>();
+    for (const u of view?.upcoming ?? []) {
+      if (u.risk === undefined) continue;
+      const cur = m.get(u.date);
+      if (!cur || u.risk > cur.risk) m.set(u.date, { risk: u.risk, level: u.riskLevel ?? "low" });
+    }
+    return m;
+  }, [view]);
   const world = mode === "on" ? onRun : sr.run;
   const timeline = useMemo(() => buildTimeline(sr, world), [sr, world]);
   const simDate = view!.simDate;
@@ -199,6 +208,16 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               ))}
             </div>
           </div>
+          <div className="text-xs">
+            <p className="mb-1 font-semibold uppercase tracking-wide text-slate-400">Forecaster</p>
+            <div className="flex rounded-xl bg-slate-100 p-0.5 font-semibold">
+              {(["rules", "ai"] as const).map((m) => (
+                <button key={m} onClick={() => run("fc", () => setSimFlags({ forecaster: m }))} className={`rounded-lg px-3 py-1 ${forecaster === m ? "bg-white text-navy shadow" : "text-slate-400"}`}>
+                  {m === "ai" ? "AI" : "Rules"}
+                </button>
+              ))}
+            </div>
+          </div>
           <button onClick={ping} disabled={status === "unconfigured" || busy === "ping"} className="rounded-full bg-mist px-4 py-1.5 text-sm font-semibold hover:bg-sky/20 disabled:opacity-40">
             Ping phone
           </button>
@@ -210,6 +229,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
         {!phase3Ready && (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
             Phase 3 database changes not found: run <code>supabase/phase3.sql</code> in the Supabase SQL editor to enable the OFF/ON switch and phone decisions.
+          </p>
+        )}
+        {phase3Ready && !phase4Ready && (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            Using the AI forecaster. Run <code>supabase/phase4.sql</code> in the Supabase SQL editor to enable the Rules / AI switch.
           </p>
         )}
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -256,7 +280,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                   <span className="text-slate-300">→</span>
                   <span className={`text-xl font-bold ${mode === "on" ? "text-emerald-600" : "text-slate-400"}`}>{f(on as number)}</span>
                 </div>
-                <p className="text-[10px] text-slate-400">OFF → ON{onRun.haltedAt ? " (so far)" : ""}</p>
+                <p className="text-[10px] text-slate-400">OFF → ON ({forecaster === "ai" ? "AI" : "Rules"}){onRun.haltedAt ? " (so far)" : ""}</p>
               </div>
             );
           })}
@@ -320,6 +344,14 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                       <span key={k} className={`h-[6px] w-[6px] rounded-full ${markerClass(m)} ${selected ? "ring-1 ring-white" : ""}`} />
                     ))}
                   </span>
+                  {mode === "on" && riskByDate.has(d.date) && (
+                    <span
+                      title={`Failure risk if nothing is done: ${Math.round(riskByDate.get(d.date)!.risk * 100)}%`}
+                      className={`rounded px-0.5 text-[9px] font-bold ${riskByDate.get(d.date)!.level === "high" ? "bg-red-600 text-white" : riskByDate.get(d.date)!.level === "medium" ? "bg-amber-200 text-amber-900" : "text-emerald-700"}`}
+                    >
+                      {Math.round(riskByDate.get(d.date)!.risk * 100)}%
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -409,6 +441,37 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
             </ul>
           </section>
         </div>
+
+        {mode === "on" && (
+          <section className="rounded-3xl bg-white p-5 shadow-sm">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Detected commitments · {persona.name}</h2>
+              <span className="text-xs text-slate-400">
+                {forecaster === "ai" ? "Regular UPI payments to people with no mandate, found by the AI" : "The rule forecaster cannot see hand-paid commitments"}
+              </span>
+            </div>
+            {forecaster === "ai" && (sd?.detected.length ?? 0) === 0 && <p className="mt-2 text-sm text-slate-400">None found</p>}
+            <ul className="mt-2 grid gap-2 md:grid-cols-2">
+              {(forecaster === "ai" ? (sd?.detected ?? []) : []).map((c) => {
+                const kept = sd?.commitments.find((k) => k.id === c.id);
+                const offer = onRun.offers.find((o) => o.key === `confirm_commitment:${c.id}`);
+                const state = kept ? (kept.confirmed ? "Confirmed · kept aside" : "High confidence · kept aside") : offer?.decision === "decline" ? "User said no · ignored" : offer && !offer.decision ? "Waiting for the phone" : "Not used";
+                return (
+                  <li key={c.id} className="rounded-2xl border border-slate-100 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">
+                        {c.counterparty} <span className="font-normal text-slate-400">· {c.kind.replace("_", " ")}</span>
+                      </span>
+                      <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-bold">{Math.round(c.confidence * 100)}%</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{c.reason}</p>
+                    <p className={`mt-1 text-[11px] font-semibold ${kept ? "text-emerald-700" : "text-slate-400"}`}>{state}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">

@@ -81,14 +81,20 @@ export function reserveTarget(
   asOf: ISODate,
   cfg: EngineConfig = DEFAULT_CONFIG,
   fc: Forecast = forecaster.forecast(ctx, asOf),
-): { target: number; windowEnd: ISODate; nextIncome: ISODate; handPaidBeforeIncome: number } {
+): { target: number; critical: number; windowEnd: ISODate; nextIncome: ISODate; handPaidBeforeIncome: number } {
   const next = fc.income.find((i) => i.confidence >= cfg.forecast.minIncomeConfidence && i.date > asOf)?.date ?? addDays(asOf, 30);
-  const windowEnd = addDays(next, cfg.reserve.lateIncomeCoverDays);
+  const windowEnd = addDays(next, fc.policy?.lateCoverDays ?? cfg.reserve.lateIncomeCoverDays);
+  const criticalEnd = addDays(next, fc.policy?.lateCoverDaysCritical ?? fc.policy?.lateCoverDays ?? cfg.reserve.lateIncomeCoverDays);
+  const inWindow = (d: { date: string; type: string }) => d.date < (d.type === "EMI" || d.type === "insurance" ? criticalEnd : windowEnd);
   // Mandates are paid from the reserve. Hand-paid commitments (rent by UPI etc.) stay in the
   // bank, so the top-up must leave room for them instead of reserving them.
   const mandateDues = fc.dues.filter((d) => d.type !== "hand_paid");
-  const base = mandateDues.filter((d) => d.date >= asOf && d.date < windowEnd).reduce((s, d) => s + d.amount, 0);
-  const handPaidBeforeIncome = fc.dues.filter((d) => d.type === "hand_paid" && d.date >= asOf && d.date < next).reduce((s, d) => s + d.amount, 0);
+  // P90 for variable bills (utilities), the exact amount for fixed dues
+  const base = mandateDues.filter((d) => d.date >= asOf && inWindow(d)).reduce((s, d) => s + (d.type === "utility" ? (d.p90 ?? d.amount) : d.amount), 0);
+  // thin income: the next credit is small and soon, so look 10 days ahead for hand-paid payments
+  const look = fc.policy?.handPaidLookaheadDays ? addDays(asOf, fc.policy.handPaidLookaheadDays) : next;
+  const handPaidUntil = look > next ? look : next;
+  const handPaidBeforeIncome = fc.dues.filter((d) => d.type === "hand_paid" && d.date >= asOf && d.date < handPaidUntil).reduce((s, d) => s + d.amount, 0);
 
   let sinking = 0;
   const longRange = forecaster.forecast(ctx, asOf, 365);
@@ -98,5 +104,8 @@ export function reserveTarget(
     const share = Math.min(1, Math.max(0, (cfg.reserve.sinkingFundMonths - monthsAway) / cfg.reserve.sinkingFundMonths));
     sinking += d.amount * share;
   }
-  return { target: Math.ceil((base + sinking) * (1 + cfg.reserve.bufferPct)), windowEnd, nextIncome: next, handPaidBeforeIncome };
+  const buffer = 1 + (fc.policy?.bufferPct ?? cfg.reserve.bufferPct);
+  // EMI + insurance part of the target: funded before anything else when money is short
+  const critical = mandateDues.filter((d) => d.date >= asOf && inWindow(d) && (d.type === "EMI" || d.type === "insurance")).reduce((s, d) => s + d.amount, 0);
+  return { target: Math.ceil((base + sinking) * buffer), critical: Math.ceil(critical * buffer), windowEnd, nextIncome: next, handPaidBeforeIncome };
 }

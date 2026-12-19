@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "trainedAt": "2026-12-18T20:43:41.170Z",
+  "trainedOn": "140 train users, months 1-6 (2026-03 to 2026-08)",
+  "detector": {
+    "features": [
+      "coverage",
+      "monthsPresent",
+      "amountCV",
+      "dayStd",
+      "maxGap",
+      "perMonth",
+      "incomeShare"
+    ],
+    "mean": [
+      0.75463,
+      3.893864,
+      0.409725,
+      6.136011,
+      0.821725,
+      1.296587,
+      0.053006
+    ],
+    "std": [
+      0.19172,
+      1.026358,
+      0.308051,
+      4.205251,
+      0.801466,
+      0.36907,
+      0.083346
+    ],
+    "w": [
+      0.985331,
+      0.686545,
+      -1.920233,
+      -1.844495,
+      -0.572344,
+      -0.909752,
+      2.147592
+    ],
+    "b": -4.926597,
+    "askThreshold": 0.5,
+    "autoInclude": 0.85
+  },
+  "dues": {
+    "electricitySeason": [
+      0.974,
+      0.974,
+      0.974,
+      1.15,
+      1.212,
+      0.965,
+      0.843,
+      0.857,
+      0.857,
+      0.857,
+      0.857,
+      0.974
+    ],
+    "p90Multiplier": 1.173
+  },
+  "income": {
+    "latePrior": {
+      "late": 0.49,
+      "onTime": 19.51
+    },
+    "lateLagMedian": 5.5,
+    "lateLagP90": 8
+  },
+  "risk": {
+    "horizons": {
+      "1": {
+        "features": [
+          "gap",
+          "daysToIncome",
+          "spendSpeed",
+          "incomeCV",
+          "failures90",
+          "highPriority",
+          "sizeRatio",
+          "balanceRatio"
+        ],
+        "mean": [
+          3.214106,
+          13.215301,
+          1.070998,
+          0.075912,
+          1.22623,
+          0.426776,
+          0.098719,
+          6.227779
+        ],
+        "std": [
+          2.317747,
+          9.465761,
+          0.666557,
+          0.136036,
+          2.165595,
+          0.494609,
+          0.098086,
+          3.67164
+        ],
+        "w": [
+          -1.517786,
+          0.426936,
+          0.678377,
+          -0.481741,
+          0.043443,
+          -0.235743,
+          -0.172577,
+          -2.238209
+        ],
+        "b": -5.097869
+      },
+      "3": {
+        "features": [
+          "gap",
+          "daysToIncome",
+          "spendSpeed",
+          "incomeCV",
+          "failures90",
+          "highPriority",
+          "sizeRatio",
+          "balanceRatio"
+        ],
+        "mean": [
+          3.072946,
+          13.173224,
+          1.068855,
+          0.076096,
+          1.264481,
+          0.426776,
+          0.100753,
+          6.221507
+        ],
+        "std": [
+          2.543591,
+          9.732546,
+          0.662918,
+          0.136364,
+          2.206051,
+          0.494609,
+          0.101198,
+          3.706342
+        ],
+        "w": [
+          -1.15964,
+          0.062318,
+          0.530151,
+          -0.47757,
+          -0.031059,
+          -0.243651,
+          -0.129112,
+          -1.283756
+        ],
+        "b": -3.626549
+      },
+      "7": {
+        "features": [
+          "gap",
+          "daysToIncome",
+          "spendSpeed",
+          "incomeCV",
+          "failures90",
+          "highPriority",
+          "sizeRatio",
+          "balanceRatio"
+        ],
+        "mean": [
+          2.827626,
+          12.684153,
+          1.104625,
+          0.076044,
+          1.235519,
+          0.426776,
+          0.106115,
+          6.027446
+        ],
+        "std": [
+          2.817069,
+          9.942002,
+          0.720037,
+          0.136218,
+          2.187832,
+          0.494609,
+          0.110154,
+          3.763055
+        ],
+        "w": [
+          -0.85026,
+          -0.163708,
+          0.347569,
+          -0.394915,
+          0.045197,
+          -0.079974,
+          0.086795,
+          -0.547497
+        ],
+        "b": -2.892354
+      }
+    },
+    "threshold": 0.17,
+    "thresholdReason": "Chosen on training users only, to maximise F2 (recall counts twice as much as precision; F2 = 0.655). A missed failure costs the user a bounce charge and a credit-score mark; a false alarm costs one notification, and a bridge is only offered if the reserve is also short."
+  }
+}

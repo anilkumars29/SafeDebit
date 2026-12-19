@@ -82,3 +82,21 @@ All money decisions are plain deterministic code in `lib/engine` (no AI); every 
 - Least-damage plan (pause SIP/subscription, move a date), a small Postpaid bridge (pays the biller directly, ₹49 illustrative fee, repaid from the next income, Key Fact Statement), and a safe-EMI check for new AutoPays
 - Run `supabase/phase3.sql` once to enable the OFF/ON switch and phone decisions (`sim_decisions`)
 - `npm run report` prints OFF vs ON per scenario; `npm run impact` runs the 200-user cohort and writes `data/results/phase3_rule_forecaster.json`
+
+## AI brain (Phase 4)
+
+`lib/ai` holds four AI parts behind the same `Forecaster` interface as the rules. They only make predictions with a confidence; every money move is still the deterministic Phase 3 engine. AI is now the default forecaster for the ON world, and the panel's **Forecaster: Rules / AI** switch compares the two live. Run `supabase/phase4.sql` once to enable that switch.
+
+| Part | File | What it predicts |
+| --- | --- | --- |
+| Hand-paid commitment detector | `detectCommitments.ts` | regular UPI-to-person payments with no mandate (rent, house help, money home), with a reason line; the phone asks "Is this your rent?" (`confirm_commitment`) |
+| Due amounts | `forecastDues.ts` | P50 / P90 per due; seasonal electricity; yearly dues from the last payment |
+| Income | `forecastIncome.ts` | pay day and chance of a late salary; P25 / P50 weekly or daily income for gig and shop users |
+| Failure risk | `riskModel.ts` | chance an AutoPay fails if nothing is done, scored 7, 3 and 1 day(s) before the due date |
+
+Training is TypeScript (`ml/`), so the same feature code runs in training and in the app. The trained model is plain JSON (`lib/ai/model.json`).
+
+- `npm run train`: fits on **train users (70%, fixed seed), months 1-6 only**
+- `npm run eval`: scores on **test users (30%), months 7-9**, against rule baselines, including a messy-data check of the detector. It also runs the cohort through OFF / ON (rules) / ON (AI) and writes `data/results/phase4_ai.json`
+
+The scenario users and the demo month are never used in training.
