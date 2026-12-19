@@ -106,7 +106,7 @@ The scenario users and the demo month are never used in training.
 - **Phone** (`/app`): Paytm-style palette, navy header, four real tabs (Home, SafeDebit, History, Settings), skeleton loaders, sliding toasts, press effects, Indian number format everywhere.
 - **Voice alerts** (Sarvam `bulbul` TTS via `GET /api/tts`, cached by text and language at the server, CDN and browser). They are hand-written templates in English, Kannada and Hindi (`lib/voice/templates.ts`), with the engine's exact numbers inserted last.
 - **Ask SafeDebit** (`POST /api/ask`): Sarvam `saarika:v2.5` speech-to-text (auto language) → Groq `openai/gpt-oss-120b` picks one deterministic tool (`lib/ask/tools.ts`: `canISpend`, `nextDues`, `willDuePass`, `reserveStatus`) → the engine computes → the LLM phrases it. An answer that drops or changes a number is replaced by the exact template answer.
-- **Real alerts** (`POST /api/alerts/dispatch`): web push to the installed iPhone app (VAPID, `public/sw.js`) and email via Composio Gmail, each alert sent once (`alert_log`). Off unless the panel's **Send real alerts** is On. Needs `supabase/phase5.sql`.
+- **Real alerts** (`POST /api/alerts/dispatch`): web push to the installed iPhone app (VAPID, `public/sw.js`) and email via the Gmail account connected in Composio Connect (server-side MCP client, consumer key in `x-consumer-api-key`), each alert sent once (`alert_log`). Off unless the panel's **Send real alerts** is On. Needs `supabase/phase5.sql`.
 - **Judge view** (`/judge`): projector page built from `data/results/phase4_ai.json`.
 - Server-only env vars: `SARVAM_API_KEY`, `GROQ_API_KEY`, `COMPOSIO_API_KEY`, `ALERT_EMAIL_TO`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Public: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
 
