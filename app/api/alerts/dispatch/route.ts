@@ -24,7 +24,8 @@ export async function POST() {
     };
     const log = async (alertKey: string, status: string, detail: string) => {
       await sb.from("alert_log").delete().eq("alert_key", alertKey);
-      await sb.from("alert_log").insert({ alert_key: alertKey, channel: alertKey.split("|").pop(), status, detail: detail.slice(0, 500) });
+      // only successful sends are remembered; a failed send is retried on the next dispatch
+      if (status === "sent") await sb.from("alert_log").insert({ alert_key: alertKey, channel: alertKey.split("|").pop(), status, detail: detail.slice(0, 500) });
     };
 
     const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
