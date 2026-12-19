@@ -2,16 +2,22 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #0b1b33;
+  --foreground: #1a1a1a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-sky: #00baf2; /* Paytm-style blue */
-  --color-navy: #002e6e; /* Paytm-style navy */
-  --color-mist: #eef8fd;
-  --font-sans: var(--font-geist-sans);
+  --color-sky: #00baf2; /* primary blue: buttons, highlights, active tab */
+  --color-navy: #002e6e; /* header, headings, important numbers */
+  --color-mist: #e6f8fe;
+  --color-page: #f5f7fa; /* app background */
+  --color-ok: #21c17a; /* success */
+  --color-warn: #ffb400; /* warning */
+  --color-bad: #eb5757; /* danger */
+  --color-ink: #1a1a1a; /* text */
+  --color-muted: #6b7280; /* secondary text */
+  --font-sans: var(--font-inter), var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
@@ -19,7 +25,7 @@ html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-inter), var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
 
 /* iPhone notch / home-indicator safe areas */
@@ -51,3 +57,41 @@ body {
 .animate-toast {
   animation: toast-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
+
+/* phone: subtle press effect on everything tappable */
+.phone-root button,
+.phone-root [role="button"] {
+  transition: transform 120ms ease, opacity 120ms ease, background-color 150ms ease;
+}
+.phone-root button:active:not(:disabled),
+.phone-root [role="button"]:active {
+  transform: scale(0.97);
+}
+
+.card {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 16px rgba(16, 24, 40, 0.06);
+}
+
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  border-radius: 12px;
+  background: linear-gradient(90deg, #eceff3 25%, #f6f7f9 37%, #eceff3 63%);
+  background-size: 800px 100%;
+  animation: shimmer 1.2s infinite linear;
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.animate-sheet { animation: sheet-up 260ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade { animation: fade-in 220ms ease-out; }

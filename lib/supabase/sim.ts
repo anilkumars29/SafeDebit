@@ -92,11 +92,11 @@ export async function setScenario(scenarioRef: string, date: string) {
   if (error) throw error;
 }
 
-export async function setSimFlags(flags: { safedebit_on?: boolean; decision_mode?: "ask" | "auto"; forecaster?: "rules" | "ai" }) {
+export async function setSimFlags(flags: { safedebit_on?: boolean; decision_mode?: "ask" | "auto"; forecaster?: "rules" | "ai"; real_alerts?: boolean }) {
   const sb = getSupabase();
   if (!sb) throw new Error("Supabase is not configured");
   const { error } = await sb.from("sim_state").update(flags).eq("id", STATE_ID);
-  if (error) throw new Error(/column/i.test(error.message) ? `Run supabase/${flags.forecaster ? "phase4" : "phase3"}.sql in the Supabase SQL editor first.` : error.message);
+  if (error) throw new Error(/column/i.test(error.message) ? `Run supabase/${flags.real_alerts !== undefined ? "phase5" : flags.forecaster ? "phase4" : "phase3"}.sql in the Supabase SQL editor first.` : error.message);
 }
 
 export async function recordDecision(scenarioKey: string, simDate: string, decisionType: string, value: "accept" | "decline") {

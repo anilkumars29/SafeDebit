@@ -58,11 +58,19 @@ export async function unlockAudio(): Promise<boolean> {
     await el.play();
     URL.revokeObjectURL(url);
     sessionStorage.setItem(SESSION_KEY, "1");
+    window.dispatchEvent(new Event("sd-voice"));
     return true;
   } catch (err) {
     console.warn("[audio] unlock failed", err);
     return false;
   }
+}
+
+export function disableVoice() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {}
+  window.dispatchEvent(new Event("sd-voice"));
 }
 
 export function voiceAlertsEnabled(): boolean {

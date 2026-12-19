@@ -8,6 +8,10 @@ import { MODEL, type AIModel } from "../lib/ai/model";
 import { RISK_FEATURES } from "../lib/ai/riskModel";
 import { mean, median, mode, predictLogReg, quantile } from "../lib/ai/stats";
 import { confusion, detectorSamples, fitLogReg, loadCohort, monthIdx, riskSamples, scores, startOfMonth, TRAIN_MONTHS } from "./lib";
+import { noisyTransactions } from "./noisy";
+
+// --only=detector refits just the commitment detector and keeps every other part of model.json
+const ONLY = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
 
 const t0 = Date.now();
 const users = loadCohort();
@@ -16,13 +20,23 @@ console.log(`Cohort: ${users.length} users -> ${train.length} train / ${users.le
 console.log(`Training window: months 1-${TRAIN_MONTHS} only\n`);
 
 const model: AIModel = structuredClone(MODEL);
-model.version = 1;
+model.version = ONLY ? MODEL.version + 1 : 1;
 model.trainedAt = new Date().toISOString();
 model.trainedOn = `${train.length} train users, months 1-${TRAIN_MONTHS} (${train[0].months[0]} to ${train[0].months[TRAIN_MONTHS - 1]})`;
+if (ONLY) model.trainedOn += `; detector refit ${model.trainedAt.slice(0, 10)} with messy copies of TRAIN users`;
 
 // ---- 1. hand-paid commitment detector -------------------------------------
 {
-  const samples = train.flatMap((u) => [...detectorSamples(u, startOfMonth(u, 5)), ...detectorSamples(u, startOfMonth(u, TRAIN_MONTHS + 1))]);
+  // clean history plus a messy copy of each TRAIN user (different seed from the test-set check;
+  // test users are never touched), so the detector learns to tolerate real-world mess
+  const samples = train.flatMap((u) => {
+    const messy = { ...u, txs: noisyTransactions(u, "train-augment-v1").filter((t) => t.date < startOfMonth(u, TRAIN_MONTHS + 1)) };
+    return [
+      ...detectorSamples(u, startOfMonth(u, 5)),
+      ...detectorSamples(u, startOfMonth(u, TRAIN_MONTHS + 1)),
+      ...detectorSamples(messy, startOfMonth(u, TRAIN_MONTHS + 1)),
+    ];
+  });
   const lr = fitLogReg(DETECTOR_FEATURES, samples.map((s) => s.x), samples.map((s) => s.y), { iters: 4000, lr: 0.3 });
   model.detector = { ...lr, askThreshold: 0.5, autoInclude: 0.85 };
   const p = samples.map((s) => predictLogReg(lr, s.x) >= 0.5);
@@ -31,7 +45,7 @@ model.trainedOn = `${train.length} train users, months 1-${TRAIN_MONTHS} (${trai
 }
 
 // ---- 2. due amounts: electricity season + P90 multiplier ---------------------
-{
+if (!ONLY) {
   const ratios: number[][] = Array.from({ length: 12 }, () => []);
   for (const u of train) {
     for (const m of u.mandates.filter((x) => x.amount.kind === "variable" && /electric|power/i.test(x.payee))) {
@@ -65,7 +79,7 @@ model.trainedOn = `${train.length} train users, months 1-${TRAIN_MONTHS} (${trai
 }
 
 // ---- 3. income: how often and how late salaries are --------------------------
-{
+if (!ONLY) {
   let late = 0;
   let n = 0;
   const lags: number[] = [];
@@ -93,7 +107,7 @@ model.trainedOn = `${train.length} train users, months 1-${TRAIN_MONTHS} (${trai
 }
 
 // ---- 4. failure risk model -----------------------------------------------------
-{
+if (!ONLY) {
   const samples = train.flatMap((u) => riskSamples(u, (mi) => mi >= 2 && mi <= TRAIN_MONTHS, model));
   for (const h of ["7", "3", "1"] as const) {
     const s = samples.filter((x) => String(x.h) === h);

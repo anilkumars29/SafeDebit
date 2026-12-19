@@ -1,0 +1,157 @@
+// Voice alert text in English, Kannada and Hindi.
+//
+// Every sentence is a fixed, hand-written template per language. The engine's
+// exact numbers and names are inserted LAST, into {placeholders}, so no
+// translation step can ever change an amount, a date or a payee.
+
+import type { Offer, SdEvent, SimView } from "../sim";
+import type { Mandate } from "../sim/types";
+
+export type Lang = "en" | "kn" | "hi";
+export const LANGS: Lang[] = ["en", "kn", "hi"];
+export const LANG_NAME: Record<Lang, string> = { en: "English", kn: "ಕನ್ನಡ", hi: "हिन्दी" };
+export const SARVAM_LANG: Record<Lang, string> = { en: "en-IN", kn: "kn-IN", hi: "hi-IN" };
+
+/** Indian digit grouping, e.g. 123456 -> "1,23,456" */
+export const num = (n: number) => Math.round(n).toLocaleString("en-IN");
+
+const MONTHS: Record<Lang, string[]> = {
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  hi: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
+  kn: ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"],
+};
+export function spokenDate(iso: string, lang: Lang) {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${d} ${MONTHS[lang][m - 1]}`;
+}
+
+const TYPE: Record<Lang, Record<string, string>> = {
+  en: { EMI: "EMI", insurance: "insurance premium", utility: "bill", SIP: "SIP", subscription: "subscription" },
+  hi: { EMI: "EMI", insurance: "बीमा प्रीमियम", utility: "बिल", SIP: "SIP", subscription: "सब्सक्रिप्शन" },
+  kn: { EMI: "EMI", insurance: "ವಿಮೆ ಪ್ರೀಮಿಯಂ", utility: "ಬಿಲ್", SIP: "SIP", subscription: "ಚಂದಾದಾರಿಕೆ" },
+};
+const KIND: Record<Lang, Record<string, string>> = {
+  en: { rent: "rent", house_help: "house help", family_support: "money sent home", other: "regular payment" },
+  hi: { rent: "किराया", house_help: "घरेलू सहायक का वेतन", family_support: "घर भेजा जाने वाला पैसा", other: "नियमित भुगतान" },
+  kn: { rent: "ಬಾಡಿಗೆ", house_help: "ಮನೆಕೆಲಸದವರ ಸಂಬಳ", family_support: "ಮನೆಗೆ ಕಳುಹಿಸುವ ಹಣ", other: "ನಿಯಮಿತ ಪಾವತಿ" },
+};
+const VERDICT: Record<Lang, Record<string, string>> = {
+  en: { safe: "safe for you", stretch: "a stretch", unsafe: "not safe" },
+  hi: { safe: "सुरक्षित", stretch: "थोड़ा भारी", unsafe: "सुरक्षित नहीं" },
+  kn: { safe: "ಸುರಕ್ಷಿತ", stretch: "ಸ್ವಲ್ಪ ಭಾರ", unsafe: "ಸುರಕ್ಷಿತವಲ್ಲ" },
+};
+
+export const T = {
+  shortfall: {
+    en: "Heads up. Your {type} of {amount} rupees to {payee} is due on {date}. Your SafeDebit reserve is short by {short} rupees.",
+    hi: "ध्यान दें। {payee} को आपकी {amount} रुपये की {type} {date} को देय है। आपके SafeDebit रिज़र्व में {short} रुपये कम हैं।",
+    kn: "ಗಮನಿಸಿ. {payee} ಗೆ ನಿಮ್ಮ {amount} ರೂಪಾಯಿ {type} {date} ರಂದು ಪಾವತಿಸಬೇಕಿದೆ. ನಿಮ್ಮ SafeDebit ಮೀಸಲು ನಿಧಿಯಲ್ಲಿ {short} ರೂಪಾಯಿ ಕಡಿಮೆ ಇದೆ.",
+  },
+  bridge: {
+    en: "Bridge offer. Paytm Postpaid can pay {amount} rupees of your {type} directly to {payee}. Fee {fee} rupees. Total to repay {total} rupees, taken from your next income on about {date}. Lender: {lender}. Tap accept on screen if you agree.",
+    hi: "ब्रिज ऑफ़र। Paytm Postpaid आपकी {type} के {amount} रुपये सीधे {payee} को चुका सकता है। शुल्क {fee} रुपये। कुल चुकाना होगा {total} रुपये, जो लगभग {date} को आपकी अगली आय से कटेगा। ऋणदाता: {lender}। सहमत हों तो स्क्रीन पर स्वीकार दबाएँ।",
+    kn: "ಬ್ರಿಡ್ಜ್ ಆಫರ್. Paytm Postpaid ನಿಮ್ಮ {type} ನ {amount} ರೂಪಾಯಿಯನ್ನು ನೇರವಾಗಿ {payee} ಗೆ ಪಾವತಿಸಬಹುದು. ಶುಲ್ಕ {fee} ರೂಪಾಯಿ. ಒಟ್ಟು ಮರುಪಾವತಿ {total} ರೂಪಾಯಿ, ಸುಮಾರು {date} ರಂದು ನಿಮ್ಮ ಮುಂದಿನ ಆದಾಯದಿಂದ ಕಡಿತವಾಗುತ್ತದೆ. ಸಾಲದಾತರು: {lender}. ಒಪ್ಪಿದರೆ ಪರದೆಯ ಮೇಲೆ ಸ್ವೀಕರಿಸಿ ಒತ್ತಿ.",
+  },
+  paid: {
+    en: "Done. Your {type} of {amount} rupees to {payee} was paid from your SafeDebit reserve.",
+    hi: "हो गया। {payee} को आपकी {amount} रुपये की {type} आपके SafeDebit रिज़र्व से चुका दी गई।",
+    kn: "ಆಯಿತು. {payee} ಗೆ ನಿಮ್ಮ {amount} ರೂಪಾಯಿ {type} ನಿಮ್ಮ SafeDebit ಮೀಸಲು ನಿಧಿಯಿಂದ ಪಾವತಿಯಾಗಿದೆ.",
+  },
+  paidBridge: {
+    en: " {bridge} rupees of it came from the Postpaid bridge.",
+    hi: " इसमें {bridge} रुपये Postpaid ब्रिज से आए।",
+    kn: " ಇದರಲ್ಲಿ {bridge} ರೂಪಾಯಿ Postpaid ಬ್ರಿಡ್ಜ್‌ನಿಂದ ಬಂದಿದೆ.",
+  },
+  commitment: {
+    en: "We found a regular payment: {amount} rupees to {payee} around day {day} of each month. Is this your {kind}? Tap yes or no on screen.",
+    hi: "हमें एक नियमित भुगतान मिला: हर महीने लगभग {day} तारीख को {payee} को {amount} रुपये। क्या यह आपका {kind} है? स्क्रीन पर हाँ या नहीं दबाएँ।",
+    kn: "ಒಂದು ನಿಯಮಿತ ಪಾವತಿ ಕಂಡುಬಂದಿದೆ: ಪ್ರತಿ ತಿಂಗಳು ಸುಮಾರು {day} ನೇ ತಾರೀಖಿನಂದು {payee} ಗೆ {amount} ರೂಪಾಯಿ. ಇದು ನಿಮ್ಮ {kind} ಆಗಿದೆಯೇ? ಪರದೆಯ ಮೇಲೆ ಹೌದು ಅಥವಾ ಇಲ್ಲ ಒತ್ತಿ.",
+  },
+  autopay: {
+    en: "New AutoPay check. {payee} wants {amount} rupees a month. This is {verdict}. A safe EMI for you is up to {safe} rupees a month.",
+    hi: "नए AutoPay की जाँच। {payee} हर महीने {amount} रुपये चाहता है। यह {verdict} है। आपके लिए सुरक्षित EMI अधिकतम {safe} रुपये प्रति माह है।",
+    kn: "ಹೊಸ AutoPay ಪರಿಶೀಲನೆ. {payee} ತಿಂಗಳಿಗೆ {amount} ರೂಪಾಯಿ ಕೇಳುತ್ತಿದೆ. ಇದು {verdict}. ನಿಮಗೆ ಸುರಕ್ಷಿತ EMI ತಿಂಗಳಿಗೆ ಗರಿಷ್ಠ {safe} ರೂಪಾಯಿ.",
+  },
+  test: {
+    en: "This is SafeDebit. You have {reserve} rupees kept safe for your dues.",
+    hi: "यह SafeDebit है। आपकी किस्तों के लिए {reserve} रुपये सुरक्षित रखे गए हैं।",
+    kn: "ಇದು SafeDebit. ನಿಮ್ಮ ಪಾವತಿಗಳಿಗಾಗಿ {reserve} ರೂಪಾಯಿ ಸುರಕ್ಷಿತವಾಗಿ ಇಡಲಾಗಿದೆ.",
+  },
+} satisfies Record<string, Record<Lang, string>>;
+
+/** Insert values into a template. Values are inserted verbatim (no translation after this). */
+export function fill(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) => {
+    if (!(k in vars)) throw new Error(`missing template value: ${k}`);
+    return String(vars[k]);
+  });
+}
+
+const lenderName = (l: string) => l.replace(/\s*\(simulated\)/, "").replace("·", "");
+
+export type VoiceLine = { key: string; event: SdEvent["type"]; text: string; numbers: string[] };
+
+/**
+ * Lines to speak for the current sim date, in `lang`. Only these events speak:
+ * shortfall predicted, bridge offered (full KFS), mandate paid from reserve,
+ * regular payment found, AutoPay check result.
+ */
+export function voiceLinesFor(view: SimView, lang: Lang): VoiceLine[] {
+  const sd = view.safedebit;
+  if (!sd?.active) return [];
+  const mandates = new Map<string, Mandate>(view.run.spec.mandates.map((m) => [m.id, m]));
+  const mandateOf = (dueKey?: unknown) => (typeof dueKey === "string" ? mandates.get(dueKey.split("@")[0]) : undefined);
+  const out: VoiceLine[] = [];
+  const offers = new Map<string, Offer>([...sd.offersToday, ...sd.waitingFor].map((o) => [o.key, o]));
+
+  sd.eventsToday.forEach((e, i) => {
+    const p = (e.payload ?? {}) as Record<string, unknown>;
+    const key = `${view.simDate}#${i}#${e.type}`;
+    if (e.type === "shortfall_predicted") {
+      const m = mandateOf(p.dueKey);
+      if (!m || typeof p.shortfall !== "number" || e.stage === "held_in_bank" || e.stage === "no_fix") return;
+      const amount = num(Number(p.amount));
+      const short = num(p.shortfall);
+      out.push({ key, event: e.type, numbers: [amount, short], text: fill(T.shortfall[lang], { type: TYPE[lang][m.type], amount, payee: m.payee, date: spokenDate(String(p.dueDate), lang), short }) });
+    } else if (e.type === "bridge_offered") {
+      const kfs = p.kfs as { amount: number; fee: number; totalRepayable: number; repaymentDate: string; lender: string; paidTo: string } | undefined;
+      const m = mandateOf(p.dueKey);
+      if (!kfs) return;
+      const vals = { amount: num(kfs.amount), fee: num(kfs.fee), total: num(kfs.totalRepayable) };
+      out.push({
+        key,
+        event: e.type,
+        numbers: Object.values(vals),
+        text: fill(T.bridge[lang], { ...vals, type: TYPE[lang][m?.type ?? "EMI"], payee: kfs.paidTo, date: spokenDate(kfs.repaymentDate, lang), lender: lenderName(kfs.lender) }),
+      });
+    } else if (e.type === "mandate_paid_from_reserve") {
+      const m = mandates.get(String(p.mandateId));
+      if (!m) return;
+      const amount = num(Number(p.amount));
+      let text = fill(T.paid[lang], { type: TYPE[lang][m.type], amount, payee: m.payee });
+      const numbers = [amount];
+      if (Number(p.bridge) > 0) {
+        const bridge = num(Number(p.bridge));
+        text += fill(T.paidBridge[lang], { bridge });
+        numbers.push(bridge);
+      }
+      out.push({ key, event: e.type, numbers, text });
+    } else if (e.type === "commitment_detected") {
+      const c = p.commitment as { counterparty: string; typicalAmount: number; kind: string; usualDay: number } | undefined;
+      if (!c) return;
+      const amount = num(c.typicalAmount);
+      out.push({ key, event: e.type, numbers: [amount], text: fill(T.commitment[lang], { amount, payee: c.counterparty, day: c.usualDay, kind: KIND[lang][c.kind] ?? KIND[lang].other }) });
+    } else if (e.type === "autopay_check_result") {
+      const r = p.result as { verdict: string; safeEmi: number; requested: number } | undefined;
+      const o = e.decisionKey ? offers.get(e.decisionKey) : undefined;
+      if (!r) return;
+      const vals = { amount: num(r.requested), safe: num(r.safeEmi) };
+      out.push({ key, event: e.type, numbers: Object.values(vals), text: fill(T.autopay[lang], { ...vals, payee: o?.payee ?? "", verdict: VERDICT[lang][r.verdict] }) });
+    }
+  });
+  return out;
+}
+
+export function testLine(view: SimView | null, lang: Lang): string {
+  return fill(T.test[lang], { reserve: num(view?.safedebit?.reserve ?? 0) });
+}

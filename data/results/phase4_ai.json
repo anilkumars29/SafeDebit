@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-19T12:56:28.846Z",
+  "generatedAt": "2026-12-19T13:27:13.017Z",
   "model": {
-    "trainedOn": "140 train users, months 1-6 (2026-03 to 2026-08)",
-    "version": 1
+    "trainedOn": "140 train users, months 1-6 (2026-03 to 2026-08); detector refit 2026-12-19 with messy copies of TRAIN users",
+    "version": 2
   },
   "evaluation": "test users, months 7-9",
   "detector": {
@@ -25,19 +25,29 @@
     "sameRentFoundUnderTwoUpiIds": 0,
     "ruleBaseline": "rules cannot see hand-paid commitments: recall 0"
   },
+  "detectorBeforePhase5": {
+    "clean": {
+      "precision": 1,
+      "recall": 1
+    },
+    "messy": {
+      "precision": 1,
+      "recall": 0.714
+    }
+  },
   "detectorNoisy": {
     "askThreshold": {
       "precision": 1,
-      "recall": 0.714,
-      "truePositives": 35,
+      "recall": 0.939,
+      "truePositives": 46,
       "falsePositives": 0,
-      "missed": 14
+      "missed": 3
     },
     "autoIncludeThreshold": {
       "precision": 1,
-      "recall": 0.531
+      "recall": 0.918
     },
-    "typeAccuracy": 0.943,
+    "typeAccuracy": 0.957,
     "usersWithNoCommitments": 26,
     "falseDetectionsOnThoseUsers": 0,
     "thoseUsersFlagged": 0,
@@ -52,17 +62,17 @@
       },
       "upiChange": {
         "precision": 1,
-        "recall": 0.918,
-        "sameRentFoundUnderTwoUpiIds": 11
+        "recall": 1,
+        "sameRentFoundUnderTwoUpiIds": 0
       },
       "split": {
         "precision": 1,
-        "recall": 0.98,
+        "recall": 1,
         "sameRentFoundUnderTwoUpiIds": 0
       },
       "skipLate": {
         "precision": 1,
-        "recall": 0.898,
+        "recall": 0.98,
         "sameRentFoundUnderTwoUpiIds": 0
       }
     },

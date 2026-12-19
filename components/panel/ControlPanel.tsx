@@ -83,6 +83,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [alertLog, setAlertLog] = useState<{ at: string; sent: string[]; failed: string[] }[]>([]);
 
   const { ref, scenarioKey, mode, decisionMode, forecaster, decisions, view, phase3Ready, phase4Ready } = useWorld(state);
   const scenarioId = ref!.id;
@@ -121,12 +122,30 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
     }
   }, []);
 
+  // after the date moves, ask the server to send any real alerts for that day
+  // (the server checks the "Send real alerts" switch and never sends twice)
+  const realAlerts = state.real_alerts === true;
+  const dispatch = useCallback(() => {
+    if (!realAlerts) return;
+    fetch("/api/alerts/dispatch", { method: "POST" })
+      .then((r) => r.json())
+      .then((j) => {
+        const sent = (j.results ?? []).filter((x: { status: string }) => x.status === "sent").map((x: { channel: string; alert: string }) => `${x.channel}: ${x.alert.replaceAll("_", " ")}`);
+        const failed = (j.results ?? []).filter((x: { status: string }) => x.status !== "sent").map((x: { channel: string; detail?: string }) => `${x.channel}: ${x.detail}`);
+        if (sent.length || failed.length) setAlertLog((l) => [{ at: new Date().toLocaleTimeString(), sent, failed }, ...l].slice(0, 6));
+      })
+      .catch(() => {});
+  }, [realAlerts]);
+
   const goTo = useCallback(
     (d: string) => {
       const clamped = d < start ? start : d > limit ? limit : d;
-      return run("date", () => setSimDate(clamped));
+      return run("date", async () => {
+        await setSimDate(clamped);
+        dispatch();
+      });
     },
-    [run, start, limit],
+    [run, start, limit, dispatch],
   );
 
   const pickScenario = (id: (typeof SCENARIOS)[number]["id"]) => {
@@ -141,6 +160,10 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
 
   // Play: one day per second; in ask mode it waits at an offer until the phone answers.
   const cursor = useRef(simDate);
+  const dispatchRef = useRef(dispatch);
+  useEffect(() => {
+    dispatchRef.current = dispatch;
+  }, [dispatch]);
   const limits = useRef({ limit, end, waiting });
   useEffect(() => {
     cursor.current = simDate;
@@ -155,7 +178,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
         return; // waiting for the phone: keep the clock running, don't advance
       }
       cursor.current = next;
-      setSimDate(next).catch((e) => {
+      setSimDate(next).then(() => dispatchRef.current()).catch((e) => {
         setError(String(e.message ?? e));
         setPlaying(false);
       });
@@ -218,6 +241,19 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               ))}
             </div>
           </div>
+          <div className="text-xs">
+            <p className="mb-1 font-semibold uppercase tracking-wide text-slate-400">Send real alerts</p>
+            <div className="flex rounded-xl bg-slate-100 p-0.5 font-semibold">
+              {([false, true] as const).map((v) => (
+                <button key={String(v)} onClick={() => run("real", () => setSimFlags({ real_alerts: v }))} className={`rounded-lg px-3 py-1 ${realAlerts === v ? (v ? "bg-red-500 text-white shadow" : "bg-white text-navy shadow") : "text-slate-400"}`}>
+                  {v ? "On" : "Off"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <a href="/judge" target="_blank" rel="noreferrer" className="rounded-full bg-navy px-4 py-1.5 text-sm font-semibold text-white hover:opacity-90">
+            Judge view ↗
+          </a>
           <button onClick={ping} disabled={status === "unconfigured" || busy === "ping"} className="rounded-full bg-mist px-4 py-1.5 text-sm font-semibold hover:bg-sky/20 disabled:opacity-40">
             Ping phone
           </button>
@@ -229,6 +265,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
         {!phase3Ready && (
           <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
             Phase 3 database changes not found: run <code>supabase/phase3.sql</code> in the Supabase SQL editor to enable the OFF/ON switch and phone decisions.
+          </p>
+        )}
+        {phase4Ready && state.real_alerts === undefined && (
+          <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            Run <code>supabase/phase5.sql</code> in the Supabase SQL editor to enable push notifications and the Send real alerts switch.
           </p>
         )}
         {phase3Ready && !phase4Ready && (
@@ -469,6 +510,19 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                   </li>
                 );
               })}
+            </ul>
+          </section>
+        )}
+
+        {alertLog.length > 0 && (
+          <section className="rounded-3xl bg-white p-5 shadow-sm">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Real alerts sent</h2>
+            <ul className="mt-2 space-y-1 text-sm">
+              {alertLog.map((a, i) => (
+                <li key={i}>
+                  <span className="text-slate-400">{a.at}</span> {a.sent.length ? <span className="text-emerald-700">✓ {a.sent.join(", ")}</span> : null} {a.failed.length ? <span className="text-red-600">✕ {a.failed.join("; ")}</span> : null}
+                </li>
+              ))}
             </ul>
           </section>
         )}

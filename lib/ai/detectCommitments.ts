@@ -41,12 +41,26 @@ export function groupTransfers(txs: Transaction[], mandates: Mandate[], from: IS
     if (t.date < from || t.date > to) continue;
     if (t.channel !== "upi_person" || t.direction !== "debit" || t.mandateId) continue;
     if (mandatePayees.has(norm(t.counterparty))) continue; // never double-count a mandate
-    const key = t.vpa ?? t.counterparty;
-    const g = groups.get(key) ?? { key, counterparty: t.counterparty, vpa: t.vpa, txs: [] };
+    // group by payee NAME, so a payee who changes UPI ID stays one group;
+    // the group id stays the first UPI ID seen (stable for decisions already given)
+    const name = norm(t.counterparty);
+    const g = groups.get(name) ?? { key: t.vpa ?? t.counterparty, counterparty: t.counterparty, vpa: t.vpa, txs: [] };
+    if (t.vpa) g.vpa = t.vpa; // show the latest UPI ID
     g.txs.push(t);
-    groups.set(key, g);
+    groups.set(name, g);
   }
   return [...groups.values()];
+}
+
+/** With 4+ values, drop the single value farthest from the median (one odd month is tolerated). */
+function dropOutlier(xs: number[]): number[] {
+  if (xs.length < 4) return xs;
+  const m = median(xs);
+  let worst = 0;
+  xs.forEach((x, i) => {
+    if (Math.abs(x - m) > Math.abs(xs[worst] - m)) worst = i;
+  });
+  return xs.filter((_, i) => i !== worst);
 }
 
 /** Features for one group over `months` observed months (YYYY-MM list, oldest first). */
@@ -55,16 +69,22 @@ export function groupFeatures(g: Group, months: string[], monthlyIncome: number)
   const present = perMonth.map((l, i) => (l.length ? i : -1)).filter((i) => i >= 0);
   const totals = perMonth.filter((l) => l.length).map((l) => l.reduce((s, t) => s + t.amount, 0));
   const days = perMonth.filter((l) => l.length).map((l) => Number(l[0].date.slice(8)));
-  let maxGap = 0;
-  for (let i = 1; i < present.length; i++) maxGap = Math.max(maxGap, present[i] - present[i - 1] - 1);
-  if (present.length) maxGap = Math.max(maxGap, months.length - 1 - present[present.length - 1]);
+  // tolerate one missing month and one late / odd month (real payments are messy)
+  const gaps: number[] = [];
+  for (let i = 1; i < present.length; i++) gaps.push(present[i] - present[i - 1] - 1);
+  if (present.length) gaps.push(months.length - 1 - present[present.length - 1]);
+  const oneGap = gaps.indexOf(1);
+  if (months.length >= 4 && oneGap >= 0) gaps.splice(oneGap, 1);
+  const maxGap = Math.max(0, ...gaps);
+  const missing = months.length - present.length;
+  const coverage = Math.min(1, (present.length + (months.length >= 4 && missing >= 1 ? 1 : 0)) / Math.max(1, months.length));
   const typical = median(totals);
   return {
     x: [
-      present.length / Math.max(1, months.length),
+      coverage,
       present.length,
-      cv(totals),
-      std(days),
+      cv(dropOutlier(totals)),
+      std(dropOutlier(days)),
       maxGap,
       g.txs.length / Math.max(1, present.length),
       monthlyIncome > 0 ? typical / monthlyIncome : 0,

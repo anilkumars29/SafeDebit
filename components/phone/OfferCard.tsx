@@ -34,41 +34,41 @@ export default function OfferCard({ offer, waiting, onDecide }: { offer: Offer; 
     confirm_commitment: "We found a regular payment",
   }[offer.kind];
   const tone =
-    offer.kind === "bridge" ? "border-indigo-200 bg-indigo-50" : offer.kind === "autopay" || confirm ? "border-sky/40 bg-mist" : "border-pink-200 bg-pink-50";
+    offer.kind === "bridge" ? "border-sky/40 bg-white shadow-sm" : offer.kind === "autopay" || confirm ? "border-sky/40 bg-mist" : "border-warn/50 bg-warn/10";
 
   return (
-    <section className={`rounded-3xl border p-4 ${tone}`}>
+    <section className={`rounded-2xl border p-4 ${tone}`}>
       <p className="text-xs font-bold uppercase tracking-wide text-navy/60">{title}</p>
       <p className="mt-1 text-sm font-medium text-navy">{offer.message}</p>
 
       {offer.kfs && (
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-2xl bg-white p-3 text-xs">
           <dt className="col-span-2 mb-1 font-bold text-navy">Key Fact Statement</dt>
-          <dt className="text-slate-500">Amount</dt>
+          <dt className="text-muted">Amount</dt>
           <dd className="text-right font-semibold text-navy">{inr(offer.kfs.amount)}</dd>
-          <dt className="text-slate-500">Fee (flat)</dt>
+          <dt className="text-muted">Fee (flat)</dt>
           <dd className="text-right font-semibold text-navy">{inr(offer.kfs.fee)}</dd>
-          <dt className="text-slate-500">Total repayable</dt>
+          <dt className="text-muted">Total repayable</dt>
           <dd className="text-right font-bold text-navy">{inr(offer.kfs.totalRepayable)}</dd>
-          <dt className="text-slate-500">Repayment</dt>
+          <dt className="text-muted">Repayment</dt>
           <dd className="text-right font-semibold text-navy">from next income, ~{shortDate(offer.kfs.repaymentDate)}</dd>
-          <dt className="text-slate-500">Lender</dt>
+          <dt className="text-muted">Lender</dt>
           <dd className="text-right text-navy">{offer.kfs.lender}</dd>
-          <dd className="col-span-2 mt-1 text-[11px] text-slate-500">{offer.kfs.disbursal}</dd>
+          <dd className="col-span-2 mt-1 text-[11px] text-muted">{offer.kfs.disbursal}</dd>
         </dl>
       )}
 
       {offer.affordability && (
         <div className="mt-3 rounded-2xl bg-white p-3 text-xs">
           <div className="flex items-center justify-between">
-            <span className={`rounded-full px-2.5 py-0.5 font-bold uppercase text-white ${offer.affordability.verdict === "safe" ? "bg-emerald-600" : offer.affordability.verdict === "stretch" ? "bg-amber-500" : "bg-red-600"}`}>
+            <span className={`rounded-full px-2.5 py-0.5 font-bold uppercase text-white ${offer.affordability.verdict === "safe" ? "bg-ok" : offer.affordability.verdict === "stretch" ? "bg-warn" : "bg-bad"}`}>
               {offer.affordability.verdict}
             </span>
-            <span className="text-slate-500">{Math.round(offer.affordability.incomeShare * 100)}% of income</span>
+            <span className="text-muted">{Math.round(offer.affordability.incomeShare * 100)}% of income</span>
           </div>
           <p className="mt-2 text-lg font-bold text-navy">
             Safe EMI: up to {inr(offer.affordability.safeEmi)}
-            <span className="text-xs font-normal text-slate-500"> / month (asked {inr(offer.affordability.requested)})</span>
+            <span className="text-xs font-normal text-muted"> / month (asked {inr(offer.affordability.requested)})</span>
           </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
             {offer.affordability.reasons.map((r) => (
@@ -82,7 +82,7 @@ export default function OfferCard({ offer, waiting, onDecide }: { offer: Offer; 
         <div className="mt-3 flex items-center justify-between rounded-2xl bg-white p-3 text-xs">
           <span>
             <span className="block font-bold text-navy">{inr(offer.commitment.typicalAmount)} / month</span>
-            <span className="text-slate-500">
+            <span className="text-muted">
               usually {offer.commitment.dayFrom === offer.commitment.dayTo ? `on day ${offer.commitment.dayFrom}` : `days ${offer.commitment.dayFrom}–${offer.commitment.dayTo}`} · no AutoPay
             </span>
           </span>

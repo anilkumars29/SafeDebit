@@ -100,3 +100,70 @@ Training is TypeScript (`ml/`), so the same feature code runs in training and in
 - `npm run eval`: scores on **test users (30%), months 7-9**, against rule baselines, including a messy-data check of the detector. It also runs the cohort through OFF / ON (rules) / ON (AI) and writes `data/results/phase4_ai.json`
 
 The scenario users and the demo month are never used in training.
+
+## Phase 5: polish, voice, Ask SafeDebit, real alerts, judge view
+
+- **Phone** (`/app`): Paytm-style palette, navy header, four real tabs (Home, SafeDebit, History, Settings), skeleton loaders, sliding toasts, press effects, Indian number format everywhere.
+- **Voice alerts** (Sarvam `bulbul` TTS via `GET /api/tts`, cached by text and language at the server, CDN and browser). They are hand-written templates in English, Kannada and Hindi (`lib/voice/templates.ts`), with the engine's exact numbers inserted last.
+- **Ask SafeDebit** (`POST /api/ask`): Sarvam `saarika:v2.5` speech-to-text (auto language) → Groq `openai/gpt-oss-120b` picks one deterministic tool (`lib/ask/tools.ts`: `canISpend`, `nextDues`, `willDuePass`, `reserveStatus`) → the engine computes → the LLM phrases it. An answer that drops or changes a number is replaced by the exact template answer.
+- **Real alerts** (`POST /api/alerts/dispatch`): web push to the installed iPhone app (VAPID, `public/sw.js`) and email via Composio Gmail, each alert sent once (`alert_log`). Off unless the panel's **Send real alerts** is On. Needs `supabase/phase5.sql`.
+- **Judge view** (`/judge`): projector page built from `data/results/phase4_ai.json`.
+- Server-only env vars: `SARVAM_API_KEY`, `GROQ_API_KEY`, `COMPOSIO_API_KEY`, `ALERT_EMAIL_TO`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Public: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
+
+### Button checklist
+
+**Phone, header and navigation**
+| Element | What it does |
+| --- | --- |
+| Profile circle / name | Opens the Settings tab |
+| Bottom nav: Home, SafeDebit, History, Settings | Switches tab (active tab in blue) |
+
+**Phone, Home tab**
+| Element | What it does |
+| --- | --- |
+| SafeDebit hero card | Opens the SafeDebit tab |
+| Offer cards: Accept / Decline, Yes / No, Approve / Cancel | Writes the decision to `sim_decisions`; the panel continues if it was waiting |
+| Open settings (when SafeDebit is off) | Opens Settings |
+| History (balance card) | Opens the History tab |
+| Turn on voice alerts | Unlocks iPhone audio; spoken alerts start |
+| Tiles: SafeDebit, Upcoming dues | Open the SafeDebit tab |
+| Tile: Ask SafeDebit | Opens the SafeDebit tab, scrolled to Ask |
+| Tile: History | Opens the History tab |
+| Tiles: Scan & Pay, To Mobile, Recharge, Pay Bills | Open a "Not part of this prototype" sheet; OK closes it |
+
+**Phone, SafeDebit tab**
+| Element | What it does |
+| --- | --- |
+| Turn on SafeDebit (when off) | Sets `safedebit_on` for the shared demo |
+| Suggestion chips | Ask that question |
+| Mic | First time: explains, then iPhone asks for permission. Tap to record, tap again to send |
+| Text box + send | Asks a typed question |
+
+**Phone, History tab**
+| Element | What it does |
+| --- | --- |
+| Filters: All, Credits, Debits, AutoPay, Failed | Filter the list |
+| Show more | Loads older transactions |
+
+**Phone, Settings tab**
+| Element | What it does |
+| --- | --- |
+| SafeDebit switch | Turns SafeDebit on or off for this user (shared with the panel) |
+| English / ಕನ್ನಡ / हिन्दी | Voice and Ask language for this scenario (default: the persona's language) |
+| Voice alerts switch | On: unlocks audio. Off: stops speaking |
+| Test voice alert | Speaks the reserve amount in the chosen language |
+| Notifications switch / Enable notifications | Asks iPhone permission, subscribes to web push, saves the subscription; off unsubscribes |
+| What SafeDebit reads and moves: Open | Plain-language consent sheet; I understand and agree records consent on this device |
+
+**Panel** (`/panel`)
+| Element | What it does |
+| --- | --- |
+| SafeDebit OFF / ON | Switches both screens' world |
+| User decisions: Ask on phone / Auto-accept | Whether offers wait for the phone |
+| Forecaster: Rules / AI | Switches the forecaster on both screens |
+| Send real alerts: Off / On | Enables real push and email sends |
+| Judge view ↗ | Opens `/judge` |
+| Ping phone | Realtime ping toast on the phone |
+| 11 scenario cards | Load a scenario at day 1 and clear its decisions |
+| −1 / +1 / +7, Play / Pause | Move the simulated date (and dispatch alerts if real alerts are on) |
+| Timeline days, chart click | Jump to that day |

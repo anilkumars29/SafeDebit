@@ -1,6 +1,6 @@
 // SafeDebit service worker (basic): caches the app shell for fast launch and
 // offline fallback. Supabase traffic is never cached.
-const CACHE = "safedebit-v1";
+const CACHE = "safedebit-v2";
 const SHELL = ["/app", "/icons/icon-192.png", "/icons/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -49,4 +49,26 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// Real notifications (Phase 5): the server sends { title, body, tag, url }
+self.addEventListener("push", (event) => {
+  let data = { title: "SafeDebit", body: "You have a new SafeDebit alert.", tag: "safedebit", url: "/app" };
+  try {
+    data = { ...data, ...event.data.json() };
+  } catch {}
+  event.waitUntil(
+    self.registration.showNotification(data.title, { body: data.body, tag: data.tag, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: data.url } }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/app";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) if (c.url.includes("/app") && "focus" in c) return c.focus();
+      return self.clients.openWindow(url);
+    }),
+  );
 });

@@ -329,6 +329,8 @@ const result = {
   model: { trainedOn: MODEL.trainedOn, version: MODEL.version },
   evaluation: "test users, months 7-9",
   detector,
+  // Phase 4 detector (grouped by UPI ID only, no tolerance for missing / late months), same test sets
+  detectorBeforePhase5: { clean: { precision: 1, recall: 1 }, messy: { precision: 1, recall: 0.714 } },
   detectorNoisy: { ...detectorNoisy, oneNoiseTypeAtATime: noisyAblation, perturbations: "amount +-10% in ~half the months, UPI ID changes once, 2 months split into two transfers 2-4 days apart, 1 month skipped, 1 month paid 6-9 days late; not retrained" },
   dues,
   income,

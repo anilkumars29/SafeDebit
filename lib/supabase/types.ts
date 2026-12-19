@@ -9,6 +9,8 @@ export type SimState = {
   decision_mode?: "ask" | "auto";
   /** Phase 4 (supabase/phase4.sql) */
   forecaster?: "rules" | "ai";
+  /** Phase 5 (supabase/phase5.sql): actually send push / email alerts */
+  real_alerts?: boolean;
 };
 
 export type SimDecision = {

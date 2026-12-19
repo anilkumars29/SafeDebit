@@ -29,9 +29,9 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#00BAF2",
+  themeColor: "#002E6E",
 };
 
 export default function PhoneLayout({ children }: LayoutProps<"/app">) {
-  return <div className="phone-root flex flex-1 flex-col bg-slate-100">{children}</div>;
+  return <div className="phone-root flex flex-1 flex-col bg-page text-ink">{children}</div>;
 }
