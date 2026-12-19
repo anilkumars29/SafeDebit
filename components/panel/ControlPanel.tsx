@@ -37,6 +37,8 @@ function markerClass(m: DayMarker) {
       return "bg-indigo-500";
     case "plan":
       return "bg-pink-500";
+    case "pace":
+      return "bg-yellow-300 ring-1 ring-yellow-600";
   }
 }
 
@@ -50,6 +52,7 @@ const LEGEND: [string, string][] = [
   ["bg-orange-500", "Shortfall alert"],
   ["bg-indigo-500", "Bridge"],
   ["bg-pink-500", "Plan / check"],
+  ["bg-yellow-300 ring-1 ring-yellow-600", "Spending heads-up"],
 ];
 
 const LANG: Record<string, string> = { kn: "Kannada", hi: "Hindi", en: "English" };
@@ -398,7 +401,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
             })}
           </div>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-            {LEGEND.filter(([, l]) => mode === "on" || !/Reserve|Shortfall|Bridge|Plan/.test(l)).map(([c, l]) => (
+            {LEGEND.filter(([, l]) => mode === "on" || !/Reserve|Shortfall|Bridge|Plan|Spending/.test(l)).map(([c, l]) => (
               <span key={l} className="flex items-center gap-1.5">
                 <span className={`h-2 w-2 rounded-full ${c}`} />
                 {l}
@@ -456,8 +459,8 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               sdToday
                 .filter((e) => e.type !== "reserve_topped_up" || e.payload?.preDebit)
                 .map((e, i) => (
-                  <p key={i} className={`mt-2 rounded-xl p-2 text-xs ${e.type === "mandate_paid_from_reserve" ? "bg-emerald-50 text-emerald-800" : e.type.startsWith("bridge") ? "bg-indigo-50 text-indigo-800" : e.type === "shortfall_predicted" ? "bg-orange-50 text-orange-800" : "bg-slate-50 text-slate-700"}`}>
-                    <b>{e.type.replaceAll("_", " ")}</b>
+                  <p key={i} className={`mt-2 rounded-xl p-2 text-xs ${e.type === "mandate_paid_from_reserve" ? "bg-emerald-50 text-emerald-800" : e.type.startsWith("bridge") ? "bg-indigo-50 text-indigo-800" : e.type === "shortfall_predicted" ? "bg-orange-50 text-orange-800" : e.type === "spending_pace" ? "bg-yellow-50 text-yellow-900" : "bg-slate-50 text-slate-700"}`}>
+                    <b>{e.type === "spending_pace" ? "spending heads-up" : e.type.replaceAll("_", " ")}</b>
                     {e.stage ? ` (${e.stage})` : ""}: {e.message}
                   </p>
                 ))}

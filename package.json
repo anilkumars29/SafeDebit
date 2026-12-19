@@ -13,7 +13,8 @@
     "impact": "tsx scripts/impact.ts",
     "report": "tsx scripts/report.ts",
     "train": "tsx ml/train.ts",
-    "eval": "tsx ml/eval.ts"
+    "eval": "tsx ml/eval.ts",
+    "eval:pace": "tsx ml/pace.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

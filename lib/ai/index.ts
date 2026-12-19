@@ -5,4 +5,5 @@ export * from "./detectCommitments";
 export * from "./forecastDues";
 export * from "./forecastIncome";
 export * from "./riskModel";
+export * from "./spendingPace";
 export * from "./AIForecaster";

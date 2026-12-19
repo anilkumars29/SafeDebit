@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { Offer, SimView } from "@/lib/sim";
+import type { Offer, SdEvent, SimView } from "@/lib/sim";
 import { inr, shortDate } from "@/lib/format";
 import { unlockAudio } from "@/lib/audio";
 import OfferCard from "../OfferCard";
+import PaceCard from "../PaceCard";
 import { Icon, SectionTitle, Sheet, Skeleton } from "../ui";
 import type { Tab } from "../PhoneApp";
 
@@ -17,9 +18,12 @@ type Props = {
   go: (t: Tab) => void;
   onAsk: () => void;
   voiceOn: boolean;
+  pace?: SdEvent;
+  onPaceSeen: () => void;
+  onShowSpending: (from: string) => void;
 };
 
-export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn }: Props) {
+export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pace, onPaceSeen, onShowSpending }: Props) {
   const [notInPrototype, setNotInPrototype] = useState<string | null>(null);
   if (!view) return <HomeSkeleton />;
   const sd = view.mode === "on" ? view.safedebit : undefined;
@@ -60,6 +64,8 @@ export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn }: 
       {offers.map(({ offer, waiting }) => (
         <OfferCard key={offer.key} offer={offer} waiting={waiting} onDecide={(v) => onDecide(offer, v)} />
       ))}
+
+      {pace && <PaceCard event={pace} onSeen={onPaceSeen} onShowSpending={onShowSpending} />}
 
       {/* SafeDebit hero card */}
       {sd?.active ? (

@@ -6,6 +6,7 @@
 
 import type { Offer, SdEvent, SimView } from "../sim";
 import type { Mandate } from "../sim/types";
+import type { PaceFacts } from "../ai/spendingPace";
 
 export type Lang = "en" | "kn" | "hi";
 export const LANGS: Lang[] = ["en", "kn", "hi"];
@@ -72,6 +73,36 @@ export const T = {
     hi: "नए AutoPay की जाँच। {payee} हर महीने {amount} रुपये चाहता है। यह {verdict} है। आपके लिए सुरक्षित EMI अधिकतम {safe} रुपये प्रति माह है।",
     kn: "ಹೊಸ AutoPay ಪರಿಶೀಲನೆ. {payee} ತಿಂಗಳಿಗೆ {amount} ರೂಪಾಯಿ ಕೇಳುತ್ತಿದೆ. ಇದು {verdict}. ನಿಮಗೆ ಸುರಕ್ಷಿತ EMI ತಿಂಗಳಿಗೆ ಗರಿಷ್ಠ {safe} ರೂಪಾಯಿ.",
   },
+  pace: {
+    en: "Heads-up: you've spent {spent} on shopping, food and travel in {days} days, about {times} times your usual pace.",
+    hi: "एक छोटी सी जानकारी: आपने {days} दिनों में शॉपिंग, खाने और यात्रा पर {spent} खर्च किए हैं, जो आपकी सामान्य रफ़्तार का लगभग {times} गुना है।",
+    kn: "ಒಂದು ಸಣ್ಣ ಮಾಹಿತಿ: ನೀವು {days} ದಿನಗಳಲ್ಲಿ ಶಾಪಿಂಗ್, ಊಟ ಮತ್ತು ಪ್ರಯಾಣಕ್ಕೆ {spent} ಖರ್ಚು ಮಾಡಿದ್ದೀರಿ, ಇದು ನಿಮ್ಮ ಸಾಮಾನ್ಯ ವೇಗದ ಸುಮಾರು {times} ಪಟ್ಟು.",
+  },
+  paceLeft: {
+    en: " At this rate you'd have about {left} left for everyday spending when your next income comes around {date}, {daysLeft} days from now.",
+    hi: " इसी रफ़्तार से, {daysLeft} दिन बाद लगभग {date} को अगली आय आने तक रोज़मर्रा के खर्च के लिए करीब {left} बचेंगे।",
+    kn: " ಇದೇ ವೇಗದಲ್ಲಿ, {daysLeft} ದಿನಗಳ ನಂತರ ಸುಮಾರು {date} ರಂದು ಮುಂದಿನ ಆದಾಯ ಬರುವ ವೇಳೆಗೆ ದಿನನಿತ್ಯದ ಖರ್ಚಿಗೆ ಸುಮಾರು {left} ಉಳಿಯುತ್ತದೆ.",
+  },
+  paceRunsOut: {
+    en: " You have about {available} left for everyday spending. At this rate it would run out around {runsOut}, and your next income is around {date}, {daysLeft} days from now.",
+    hi: " रोज़मर्रा के खर्च के लिए आपके पास करीब {available} बचे हैं। इसी रफ़्तार से ये लगभग {runsOut} तक खत्म हो जाएँगे, और अगली आय {daysLeft} दिन बाद, लगभग {date} को है।",
+    kn: " ದಿನನಿತ್ಯದ ಖರ್ಚಿಗೆ ನಿಮ್ಮ ಬಳಿ ಸುಮಾರು {available} ಉಳಿದಿದೆ. ಇದೇ ವೇಗದಲ್ಲಿ ಅದು ಸುಮಾರು {runsOut} ವೇಳೆಗೆ ಮುಗಿಯಬಹುದು, ನಿಮ್ಮ ಮುಂದಿನ ಆದಾಯ {daysLeft} ದಿನಗಳ ನಂತರ, ಸುಮಾರು {date} ರಂದು.",
+  },
+  paceNone: {
+    en: " After your dues and a small cushion, nothing extra is left for everyday spending until your next income around {date}, {daysLeft} days from now.",
+    hi: " आपकी किस्तों और थोड़ी बचत के बाद, {daysLeft} दिन बाद, लगभग {date} को अगली आय आने तक रोज़मर्रा के खर्च के लिए अतिरिक्त पैसा नहीं बचा है।",
+    kn: " ನಿಮ್ಮ ಪಾವತಿಗಳು ಮತ್ತು ಸ್ವಲ್ಪ ಉಳಿತಾಯದ ನಂತರ, {daysLeft} ದಿನಗಳ ಬಳಿಕ ಸುಮಾರು {date} ರಂದು ಮುಂದಿನ ಆದಾಯ ಬರುವವರೆಗೆ ದಿನನಿತ್ಯದ ಖರ್ಚಿಗೆ ಹೆಚ್ಚುವರಿ ಹಣ ಉಳಿದಿಲ್ಲ.",
+  },
+  paceSafe: {
+    en: " Your {types} money is already kept safe.",
+    hi: " आपके {types} का पैसा पहले से सुरक्षित रखा है।",
+    kn: " ನಿಮ್ಮ {types} ಹಣವನ್ನು ಈಗಾಗಲೇ ಸುರಕ್ಷಿತವಾಗಿ ಇಡಲಾಗಿದೆ.",
+  },
+  paceEnd: {
+    en: " Totally your call.",
+    hi: " फ़ैसला पूरी तरह आपका है।",
+    kn: " ನಿರ್ಧಾರ ಸಂಪೂರ್ಣವಾಗಿ ನಿಮ್ಮದು.",
+  },
   test: {
     en: "This is SafeDebit. You have {reserve} rupees kept safe for your dues.",
     hi: "यह SafeDebit है। आपकी किस्तों के लिए {reserve} रुपये सुरक्षित रखे गए हैं।",
@@ -87,6 +118,29 @@ export function fill(template: string, vars: Record<string, string | number>): s
   });
 }
 
+const RUPEES: Record<Lang, string> = { en: "rupees", hi: "रुपये", kn: "ರೂಪಾಯಿ" };
+const AND: Record<Lang, string> = { en: "and", hi: "और", kn: "ಮತ್ತು" };
+
+/** The spending heads-up. `spoken` says "18,000 rupees"; on screen it is "₹18,000". */
+export function paceText(f: PaceFacts, lang: Lang, spoken: boolean): { text: string; numbers: string[] } {
+  const money = (n: number) => (spoken ? `${num(n)} ${RUPEES[lang]}` : `₹${num(n)}`);
+  const times = String(Math.round(f.ratio * 10) / 10);
+  const when = { date: spokenDate(f.nextIncome, lang), daysLeft: f.daysLeft };
+  let text = fill(T.pace[lang], { spent: money(f.spent), days: f.day, times });
+  const left = f.runsOutOn ? f.available : f.projectedLeft;
+  if (f.available === 0) text += fill(T.paceNone[lang], when);
+  else
+    text += f.runsOutOn
+      ? fill(T.paceRunsOut[lang], { ...when, available: money(left), runsOut: spokenDate(f.runsOutOn, lang) })
+      : fill(T.paceLeft[lang], { ...when, left: money(left) });
+  if (f.safeTypes.length) {
+    const names = f.safeTypes.map((t) => TYPE[lang][t]);
+    const types = names.length > 1 ? `${names.slice(0, -1).join(", ")} ${AND[lang]} ${names.at(-1)}` : names[0];
+    text += fill(T.paceSafe[lang], { types });
+  }
+  return { text: text + T.paceEnd[lang], numbers: [num(f.spent), String(f.day), times, ...(f.available ? [num(left)] : []), String(f.daysLeft)] };
+}
+
 const lenderName = (l: string) => l.replace(/\s*\(simulated\)/, "").replace("·", "");
 
 export type VoiceLine = { key: string; event: SdEvent["type"]; text: string; numbers: string[] };
@@ -94,7 +148,7 @@ export type VoiceLine = { key: string; event: SdEvent["type"]; text: string; num
 /**
  * Lines to speak for the current sim date, in `lang`. Only these events speak:
  * shortfall predicted, bridge offered (full KFS), mandate paid from reserve,
- * regular payment found, AutoPay check result.
+ * regular payment found, AutoPay check result, spending heads-up.
  */
 export function voiceLinesFor(view: SimView, lang: Lang): VoiceLine[] {
   const sd = view.safedebit;
@@ -141,6 +195,8 @@ export function voiceLinesFor(view: SimView, lang: Lang): VoiceLine[] {
       if (!c) return;
       const amount = num(c.typicalAmount);
       out.push({ key, event: e.type, numbers: [amount], text: fill(T.commitment[lang], { amount, payee: c.counterparty, day: c.usualDay, kind: KIND[lang][c.kind] ?? KIND[lang].other }) });
+    } else if (e.type === "spending_pace") {
+      out.push({ key, event: e.type, ...paceText(p.pace as PaceFacts, lang, true) });
     } else if (e.type === "autopay_check_result") {
       const r = p.result as { verdict: string; safeEmi: number; requested: number } | undefined;
       const o = e.decisionKey ? offers.get(e.decisionKey) : undefined;

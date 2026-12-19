@@ -50,6 +50,9 @@ All scenarios run in the current month (December 2026). "Day 5" means 5 December
 28. Push notifications reach the iPhone, even with the app closed, in the phone's language.
 29. Gmail alerts reach the alert email address for "AutoPay may fall short" and for the bridge offer with its Key Fact Statement.
 
+**Spending heads-up**
+30. A friendly card, voice line, push and email when spending runs far ahead of the user's own usual pace. It only informs and never blocks anything.
+
 ---
 
 ## How to read each test
@@ -581,17 +584,102 @@ Each alert is sent **once only**. If you want to repeat a push or Gmail test, te
 
 ### K1. Read the page
 - **Start:** laptop, **https://safedebit.vercel.app/judge**.
-- **Pass:** you see these five sections.
+- **Pass:** you see these six sections.
   1. Header "SafeDebit: never let an AutoPay bounce" with "Prototype for Paytm Build for India".
   2. **AutoPays that fail on the first attempt:** 9% → 0.3%. **Bounce charges paid:** ₹3,50,000 → ₹9,000, across 200 simulated users.
   3. **Why AI, not just rules:** failed rent and hand-paid transfers are 357 without SafeDebit, 334 with Rules and 192 with AI. It also shows new failures caused by SafeDebit and the average reserve held.
   4. **Rent detector:** precision and recall on clean and messy data.
   5. **Spotting a failure before it happens:** three cards (7, 3 and 1 days before). The 3-day card is highlighted with "enough time to act".
+  6. **Spending heads-up: personal pattern vs fixed rule** (see L9).
 - The yellow footer reads "All results on simulated users…".
 - **Do:**
   - Click **← Control panel**.
 - **Pass:** it goes back to /panel.
 - **If not:** if any number shows blank or NaN, tell me which section.
+
+---
+
+## Group L. Spending pace alert
+
+**Reset:** use the standard clean state with **2. Ravi**. On the phone, Settings → language **English**.
+
+This alert is only a friendly message. It never blocks a spend and never changes the reserve.
+
+### L1. Heads-up appears for Ravi
+- **Do:**
+  - On the laptop, click day 7 in the timeline. No heads-up yet.
+  - Click **+1** (day 8).
+- **Pass:**
+  - The phone Home tab shows a **Spending heads-up** card: "you've spent ₹16,385 on shopping, food and travel in 8 days, about 4.2 times your usual pace."
+  - It says about ₹9,301 is left for everyday spending, and that EMI, SIP and insurance premium money is already kept safe. It ends with "Totally your call."
+  - The card has two buttons only: **Got it** and **Show my spending**.
+- **If not:** check that SafeDebit is ON and the forecaster is AI. Tell me the date and what the card said.
+
+### L2. Panel shows it
+- **Do:**
+  - Stay on day 8 and look at the laptop.
+- **Pass:**
+  - Day 8 in the timeline has a yellow dot. The legend calls it **Spending heads-up**.
+  - The selected-day box has a yellow line starting "spending heads-up".
+  - The panel does not say "Waiting for the phone".
+- **If not:** send me a screenshot of the timeline.
+
+### L3. Show my spending
+- **Do:**
+  - On the phone card, tap **Show my spending**.
+- **Pass:**
+  - History opens on **Debits**, with a chip "Since your last income, 1 Dec ✕". Myntra ₹8,400 and Amazon ₹6,200 are in the list.
+  - Tap the chip. Older months appear too.
+- **If not:** tell me which filter was selected and the oldest date in the list.
+
+### L4. Got it
+- **Do:**
+  - Go back to **Home** and tap **Got it**.
+- **Pass:** the card disappears. The reserve and bank balance do not change.
+- **Then:** click the Ravi card on the laptop, then day 8. The card is back.
+- **If not:** tell me whether the card stayed, or any balance changed.
+
+### L5. Hear it in three languages
+- **Do:**
+  - Home → **Turn on voice alerts**.
+  - Click Ravi (day 1), then day 8. Listen.
+  - Settings → **हिन्दी**. Listen. Then **ಕನ್ನಡ**. Listen.
+- **Pass:** you hear the heads-up in each language, with the same amounts: 16,385 and 9,301.
+- **If not:** tell me the language and any "Voice unavailable" text.
+
+### L6. Quiet when the month is normal
+- **Do:**
+  - Click scenario **1. Priya** and tap **Yes** on the rent card.
+  - Click **▶ Play** and let the month finish.
+- **Pass:** no Spending heads-up card and no yellow dot all month.
+- **If not:** tell me the day it appeared.
+
+### L7. Off with Rules or with SafeDebit OFF
+- **Do:**
+  - Click Ravi, go to day 8, then set **Forecaster: Rules**.
+  - Set **AI** again, then set **SafeDebit OFF**.
+- **Pass:** the card and the yellow dot disappear both times.
+- **Then:** set **SafeDebit ON** and **AI** again.
+- **If not:** tell me which switch did not hide it.
+
+### L8. Push and Gmail
+- **Do:**
+  - Click Ravi (day 1). Set **Send real alerts: On**. Close the app on the iPhone.
+  - Click day 8 in the timeline.
+- **Pass:**
+  - The iPhone shows a SafeDebit notification with the heads-up.
+  - Gmail gets **"SafeDebit: a friendly spending heads-up"**.
+  - The panel's Real alerts sent box shows ✓ push and ✓ email: spending pace.
+- **If not:** send me the red text in that box. Each alert is sent once, so to repeat it, tell me "clear the alert log for scenario 2".
+- **Then:** set **Send real alerts: Off**.
+
+### L9. Judge view
+- **Do:**
+  - Open **/judge** and scroll down.
+- **Pass:** a box "Spending heads-up: personal pattern vs fixed rule" shows 25 of 84 against 5 of 84 warned in time, and 6 of 96 against 0 of 96 warned in a month that was fine.
+- **If not:** tell me what the box shows.
+
+The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Divya (day 27). That is expected: each is spending well above their own usual pace.
 
 ---
 

@@ -110,6 +110,15 @@ The scenario users and the demo month are never used in training.
 - **Judge view** (`/judge`): projector page built from `data/results/phase4_ai.json`.
 - Server-only env vars: `SARVAM_API_KEY`, `GROQ_API_KEY`, `COMPOSIO_API_KEY`, `ALERT_EMAIL_TO`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. Public: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
 
+## Phase 6: spending pace alert
+
+A friendly heads-up when someone spends much faster than their own normal pattern. It only informs: it is computed after the money engine has finished (`paceEvents` in `lib/sim`), so it cannot change a transaction, the reserve or an offer.
+
+- `lib/ai/spendingPace.ts` learns cumulative shopping, food and travel spend by day of the income cycle (up to 6 past cycles) and alerts above P75 **and** 1.6x the median, from day 8, when the extra is at least 10% of monthly income. It repeats in a cycle only if the ratio grows another 30%. People paid weekly or daily use the calendar month as their cycle.
+- The text is a fixed template in English, Kannada and Hindi (`paceText`); no language model is involved. "Left for everyday spending" uses the same rule as Ask SafeDebit.
+- Shown only with SafeDebit ON and Forecaster: AI. Goes out by voice, push and email like the other alerts.
+- `npm run eval:pace` compares it with a fixed rule on test users and writes `data/results/phase6_pace.json` (add `-- --train` for the train-user sweep used to pick the 10%).
+
 ### Button checklist
 
 **Phone, header and navigation**
@@ -123,6 +132,8 @@ The scenario users and the demo month are never used in training.
 | --- | --- |
 | SafeDebit hero card | Opens the SafeDebit tab |
 | Offer cards: Accept / Decline, Yes / No, Approve / Cancel | Writes the decision to `sim_decisions`; the panel continues if it was waiting |
+| Spending heads-up: Got it | Hides the card on this phone. Nothing is sent or blocked |
+| Spending heads-up: Show my spending | Opens History on Debits since the last income; tap the date chip to see all dates |
 | Open settings (when SafeDebit is off) | Opens Settings |
 | History (balance card) | Opens the History tab |
 | Turn on voice alerts | Unlocks iPhone audio; spoken alerts start |

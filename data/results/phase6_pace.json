@@ -1,0 +1,43 @@
+{
+  "generatedAt": "2026-12-19T18:25:06.187Z",
+  "evaluation": "60 test users, months 7-9, one user-month at a time, world without SafeDebit",
+  "outcome": "troubled month = an AutoPay failed, or the bank closed a day below 5% of typical monthly income. A warning counts only if it came before that day.",
+  "discretionary": "shopping, food and travel; not groceries, person-to-person transfers, health, school, repairs or phone bills (same definition for both)",
+  "personalRule": {
+    "quantile": 0.75,
+    "minRatio": 1.6,
+    "repeatGrowth": 1.3,
+    "maxCycles": 6,
+    "minCycles": 3,
+    "minDay": 8,
+    "minExtraShare": 0.1
+  },
+  "fixedRule": {
+    "incomeShare": 0.5,
+    "beforeDay": 15
+  },
+  "personal": {
+    "troubledMonths": 84,
+    "warnedInTime": 25,
+    "warnedTooLate": 1,
+    "fineMonths": 96,
+    "warnedButFine": 6,
+    "alerts": 32,
+    "recall": 0.298,
+    "falseAlarmRate": 0.063,
+    "precision": 0.781,
+    "avgDaysWarning": 2.7
+  },
+  "fixed": {
+    "troubledMonths": 84,
+    "warnedInTime": 5,
+    "warnedTooLate": 0,
+    "fineMonths": 96,
+    "warnedButFine": 0,
+    "alerts": 5,
+    "recall": 0.06,
+    "falseAlarmRate": 0,
+    "precision": 1,
+    "avgDaysWarning": 1.2
+  }
+}

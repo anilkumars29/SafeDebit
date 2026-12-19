@@ -13,12 +13,18 @@ import { isScenarioId, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from 
 import type { Mandate, MandateExecution, PendingRefund, Persona, SimEventRecord, Transaction, WorldRun } from "./types";
 import { RuleForecaster, type Forecaster } from "../engine/forecast";
 import { AIForecaster } from "../ai/AIForecaster";
-import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type KeptCommitment, type OnRun, type Offer } from "../engine/simulateOn";
+import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type KeptCommitment, type OnRun as EngineOnRun, type Offer } from "../engine/simulateOn";
 import type { DetectedCommitment } from "../ai/detectCommitments";
 import type { SdEvent } from "../engine/risk";
 import type { Bridge } from "../engine/bridge";
+import { RESERVE } from "../engine/config";
+import { detectPace, paceFacts } from "../ai/spendingPace";
+import { paceText } from "../voice/templates";
 
-export type { DecisionMode, DecisionValue, DueStatus, OnRun, Offer, SdEvent, Bridge, KeptCommitment, DetectedCommitment };
+/** The engine's run plus the read-only spending heads-ups added after it finished. */
+export type OnRun = EngineOnRun & { paceEvents?: SdEvent[] };
+
+export type { DecisionMode, DecisionValue, DueStatus, Offer, SdEvent, Bridge, KeptCommitment, DetectedCommitment };
 
 export * from "./types";
 export { SCENARIOS, SCENARIO_IDS, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
@@ -88,12 +94,35 @@ export function runScenarioOn(id: ScenarioId, demoMonth: YearMonth, opts: SimOpt
   const key = `${id}@${demoMonth}|${forecaster.name}|${opts.decisionMode ?? "auto"}|${JSON.stringify(Object.entries(decisions).sort())}`;
   let hit = onCache.get(key);
   if (!hit) {
-    const { run } = runScenario(id, demoMonth);
+    const { run, horizon } = runScenario(id, demoMonth);
     hit = runOn(run.spec, run, { optInDate: optInDate(id, demoMonth), forecaster, decisions, decisionMode: opts.decisionMode ?? "auto" });
+    // AI only, and only after the engine has finished: a separate list that the engine never sees
+    if (forecaster.name === FORECASTERS.ai.name) hit = { ...hit, paceEvents: spendingPaceEvents(hit, horizon.end) };
     if (onCache.size > 200) onCache.clear();
     onCache.set(key, hit);
   }
   return hit;
+}
+
+/** Spending heads-ups for a finished ON run. Reads the run, changes nothing. */
+export function spendingPaceEvents(run: OnRun, horizonEnd: ISODate): SdEvent[] {
+  const last = run.days[run.days.length - 1].date;
+  return detectPace(run.transactions, run.optInDate, last).flatMap((r) => {
+    const day = run.days.find((x) => x.date === r.date)!;
+    const snap = run.daily[r.date];
+    if (!snap) return [];
+    const until = addDays(r.date, 30) < horizonEnd ? addDays(r.date, 30) : horizonEnd;
+    const ahead = snap.statuses.filter((s) => s.date > r.date && s.status !== "paused");
+    const shortfalls = ahead.filter((s) => s.status === "at_risk" && s.date <= until).reduce((sum, s) => sum + s.shortfall, 0);
+    // same rule as Ask SafeDebit's safeToSpend (a test keeps the two equal)
+    const available = Math.max(0, day.close - RESERVE.livingFloor - snap.earmarked - shortfalls);
+    const pace = paceFacts(r, run.transactions, available, (nextIncome) => {
+      const due = ahead.filter((s) => s.date < nextIncome);
+      const kept = due.reduce((sum, s) => sum + s.amount, 0) <= (day.reserve ?? 0);
+      return kept ? [...new Set(due.map((s) => s.type))] : [];
+    });
+    return pace ? [{ date: r.date, type: "spending_pace" as const, message: paceText(pace, "en", false).text, payload: { pace } }] : [];
+  });
 }
 
 export type UpcomingDue = {
@@ -120,6 +149,8 @@ export type SafeDebitView = {
   target: number;
   promisedThisMonth: number;
   events: SdEvent[]; // up to and including simDate
+  /** AI: a spending heads-up raised today or in the last 2 days */
+  paceAlert?: SdEvent;
   eventsToday: SdEvent[];
   offersToday: Offer[];
   /** offers the phone must answer (ask mode); the simulation waits on these */
@@ -209,6 +240,8 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
         upcoming.push({ mandate: m, date: s.date, amount: s.amount, estimated: m.amount.kind === "variable", retry: s.retry, status: s.status, shortfall: s.shortfall, needsApproval: s.needsApproval, risk: s.risk, riskLevel: s.riskLevel });
       }
     }
+    const pace = (run.paceEvents ?? []).filter((e) => e.date <= date);
+    const sdEvents = [...run.sdEvents, ...pace].sort((a, b) => a.date.localeCompare(b.date));
     safedebit = {
       optInDate: run.optInDate,
       active,
@@ -216,8 +249,9 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
       spendable: day.spendable ?? 0,
       target: snap?.target ?? 0,
       promisedThisMonth: snap?.promisedThisMonth ?? 0,
-      events: run.sdEvents.filter((e) => e.date <= date),
-      eventsToday: run.sdEvents.filter((e) => e.date === date),
+      events: sdEvents.filter((e) => e.date <= date),
+      eventsToday: sdEvents.filter((e) => e.date === date),
+      paceAlert: pace.filter((e) => e.date > addDays(date, -3)).at(-1),
       offersToday: run.offers.filter((o) => o.date === date),
       waitingFor: run.waitingFor,
       haltedAt: run.haltedAt,

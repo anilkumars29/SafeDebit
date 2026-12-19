@@ -26,11 +26,15 @@ const CAT: Record<string, string> = {
   refund: "Refund",
 };
 
-export default function HistoryTab({ view }: { view: SimView | null }) {
-  const [filter, setFilter] = useState<Filter>("All");
+/** Open on one filter, showing only transactions from a date (this income cycle). */
+export type HistoryFocus = { filter: Filter; from: string };
+
+export default function HistoryTab({ view, focus }: { view: SimView | null; focus?: HistoryFocus | null }) {
+  const [filter, setFilter] = useState<Filter>(focus?.filter ?? "All");
+  const [from, setFrom] = useState<string | null>(focus?.from ?? null);
   const [limit, setLimit] = useState(60);
   if (!view) return <Skeleton className="h-96 w-full rounded-2xl" />;
-  const all = [...view.transactions].reverse().filter(match[filter]);
+  const all = [...view.transactions].reverse().filter((t) => match[filter](t) && (!from || t.date >= from));
   const shown = all.slice(0, limit);
 
   return (
@@ -49,6 +53,12 @@ export default function HistoryTab({ view }: { view: SimView | null }) {
           </button>
         ))}
       </div>
+      {from && (
+        <button onClick={() => setFrom(null)} className="flex items-center gap-1.5 rounded-full bg-sky/10 px-3 py-1.5 text-xs font-bold text-navy">
+          Since your last income, {shortDate(from)} <span aria-hidden>✕</span>
+          <span className="sr-only">Show all dates</span>
+        </button>
+      )}
       <p className="text-xs text-muted">
         {all.length} transactions · {view.persona.name}
       </p>

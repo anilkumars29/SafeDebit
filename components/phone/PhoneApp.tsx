@@ -13,7 +13,7 @@ import Toast, { type ToastData } from "./Toast";
 import { Icon, usePref } from "./ui";
 import HomeTab from "./tabs/HomeTab";
 import SafeDebitTab from "./tabs/SafeDebitTab";
-import HistoryTab from "./tabs/HistoryTab";
+import HistoryTab, { type HistoryFocus } from "./tabs/HistoryTab";
 import SettingsTab from "./tabs/SettingsTab";
 
 export type Tab = "home" | "safedebit" | "history" | "settings";
@@ -36,6 +36,8 @@ const voiceSub = (cb: () => void) => {
 export default function PhoneApp() {
   const [tab, setTab] = useState<Tab>("home");
   const [focusAsk, setFocusAsk] = useState(0);
+  const [focusHistory, setFocusHistory] = useState<HistoryFocus | null>(null);
+  const [paceSeen, setPaceSeen] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -114,7 +116,13 @@ export default function PhoneApp() {
   const decide = async (offer: Offer, value: "accept" | "decline") => {
     if (scenarioKey) await recordDecision(scenarioKey, offer.date, offer.key, value);
   };
+  // spending heads-up: "Got it" only hides the card on this phone; nothing is sent to the engine.
+  // It comes back if the demo is replayed from before the alert.
+  const pace = sd?.paceAlert;
+  const paceKey = pace ? `${scenarioKey}:${pace.date}` : null;
+  if (paceSeen && view && paceSeen !== paceKey && (!paceSeen.startsWith(`${scenarioKey}:`) || view.simDate < paceSeen.slice(-10))) setPaceSeen(null);
   const go = (t: Tab) => {
+    setFocusHistory(null);
     setTab(t);
     window.scrollTo({ top: 0 });
   };
@@ -152,9 +160,9 @@ export default function PhoneApp() {
       </header>
 
       <main key={tab} className="animate-fade flex-1 px-4 pb-28 pt-4">
-        {tab === "home" && <HomeTab view={view} offers={offers} onDecide={decide} go={go} onAsk={() => { setFocusAsk((n) => n + 1); go("safedebit"); }} voiceOn={voiceOn} />}
+        {tab === "home" && <HomeTab view={view} offers={offers} onDecide={decide} go={go} onAsk={() => { setFocusAsk((n) => n + 1); go("safedebit"); }} voiceOn={voiceOn} pace={pace && paceSeen !== paceKey ? pace : undefined} onPaceSeen={() => setPaceSeen(paceKey)} onShowSpending={(from) => { go("history"); setFocusHistory({ filter: "Debits", from }); }} />}
         {tab === "safedebit" && <SafeDebitTab view={view} lang={lang} voiceOn={voiceOn} focusAsk={focusAsk} />}
-        {tab === "history" && <HistoryTab view={view} />}
+        {tab === "history" && <HistoryTab view={view} focus={focusHistory} />}
         {tab === "settings" && <SettingsTab view={view} lang={lang} scenarioKey={scenarioKey} voiceOn={voiceOn} showToast={showToast} />}
         <p className="pt-6 text-center text-[11px] text-muted">Prototype for Paytm Build for India</p>
       </main>

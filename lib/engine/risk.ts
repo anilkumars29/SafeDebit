@@ -20,6 +20,7 @@ export const SD_EVENT_TYPES = [
   "mandate_paid_from_reserve",
   "mandate_failed",
   "commitment_detected",
+  "spending_pace", // added by lib/sim after the engine has finished; never read by the engine
 ] as const;
 export type SdEventType = (typeof SD_EVENT_TYPES)[number];
 

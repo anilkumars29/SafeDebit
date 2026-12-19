@@ -6,9 +6,13 @@ import { voiceLinesFor, type Lang } from "@/lib/voice/templates";
 // POST /api/alerts/dispatch: called by the panel after it moves the sim date.
 // The server recomputes the world from Supabase (never trusts the browser), and for
 // today's alert events sends a real web push to subscribed phones and, for shortfalls
-// and bridge offers, an email via Composio Gmail. Each alert is sent at most once.
-const PUSH_EVENTS = new Set(["shortfall_predicted", "bridge_offered", "mandate_paid_from_reserve", "commitment_detected", "autopay_check_result"]);
-const EMAIL_EVENTS = new Set(["shortfall_predicted", "bridge_offered"]);
+// bridge offers and spending heads-ups, an email via Composio Gmail. Each alert is sent at most once.
+const PUSH_EVENTS = new Set(["shortfall_predicted", "bridge_offered", "mandate_paid_from_reserve", "commitment_detected", "autopay_check_result", "spending_pace"]);
+const EMAIL_SUBJECT: Record<string, string> = {
+  shortfall_predicted: "SafeDebit: an AutoPay may fall short",
+  bridge_offered: "SafeDebit: bridge offer and Key Fact Statement",
+  spending_pace: "SafeDebit: a friendly spending heads-up",
+};
 
 export async function POST() {
   try {
@@ -58,10 +62,10 @@ export async function POST() {
         await log(`${base}|push`, sent ? "sent" : "failed", sent ? `${sent} phone(s)` : lastErr);
         results.push({ alert: line.event, channel: "push", status: sent ? "sent" : "failed", detail: sent ? `${sent} phone(s)` : lastErr });
       }
-      // email: shortfall alert and the bridge Key Fact Statement
+      // email: shortfall alert, the bridge Key Fact Statement, spending heads-up
       const to = process.env.ALERT_EMAIL_TO;
-      if (to && EMAIL_EVENTS.has(line.event) && (await claim(`${base}|email`, "email"))) {
-        const subject = line.event === "bridge_offered" ? "SafeDebit: bridge offer and Key Fact Statement" : "SafeDebit: an AutoPay may fall short";
+      if (to && line.event in EMAIL_SUBJECT && (await claim(`${base}|email`, "email"))) {
+        const subject = EMAIL_SUBJECT[line.event];
         const body = `${line.text}\n\n(Simulated date ${view.simDate}, ${view.persona.name}. SafeDebit prototype for Paytm Build for India: simulated data, not a real account.)`;
         const r = await sendEmail(to, subject, body);
         await log(`${base}|email`, r.ok ? "sent" : "failed", r.detail);

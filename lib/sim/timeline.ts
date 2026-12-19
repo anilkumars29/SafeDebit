@@ -12,7 +12,8 @@ export type DayMarker =
   | { kind: "topup"; label: string; amount: number }
   | { kind: "alert"; label: string }
   | { kind: "bridge"; label: string }
-  | { kind: "plan"; label: string };
+  | { kind: "plan"; label: string }
+  | { kind: "pace"; label: string };
 
 export type TimelineDay = {
   date: ISODate;
@@ -56,6 +57,7 @@ export function buildTimeline(sr: ScenarioRun, world: WorldRun | OnRun = sr.run)
         else if (e.type === "sip_pause_suggested" || e.type === "date_move_suggested" || e.type === "autopay_check_result") markers.push({ kind: "plan", label: e.message });
       }
     }
+    for (const e of on?.paceEvents ?? []) if (e.date === date) markers.push({ kind: "pace", label: e.message });
     return { date, day: Number(date.slice(8)), close: rec.close, reserve: rec.reserve, markers, locked: false };
   });
 }

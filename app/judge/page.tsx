@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import results from "../../data/results/phase4_ai.json";
+import pace from "../../data/results/phase6_pace.json";
 
 export const metadata: Metadata = { title: "SafeDebit · Results" };
 
@@ -182,6 +183,44 @@ export default function JudgePage() {
           </p>
         </section>
       </div>
+
+      {/* 5. Spending heads-up */}
+      <section className="mt-6 rounded-3xl bg-white p-8 shadow-sm">
+        <h2 className="mb-2 text-3xl font-bold text-[#002E6E]">Spending heads-up: personal pattern vs fixed rule</h2>
+        <p className="mb-4 text-lg text-[#6B7280]">
+          Test users, {pace.personal.troubledMonths + pace.personal.fineMonths} user-months. Fixed rule = &quot;alert when shopping, food and travel pass {pace.fixedRule.incomeShare * 100}% of income before day {pace.fixedRule.beforeDay}&quot;.
+        </p>
+        <table className="w-full text-2xl">
+          <thead>
+            <tr className="text-left text-lg uppercase tracking-wide text-[#6B7280]">
+              <th className="pb-3 font-semibold" />
+              <th className="pb-3 font-semibold text-[#00BAF2]">Personal pattern (AI)</th>
+              <th className="pb-3 font-semibold">Fixed rule</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            <tr>
+              <td className="py-3">Warned before a shortfall or very low balance</td>
+              <td className="py-3 font-extrabold">
+                {pace.personal.warnedInTime} of {pace.personal.troubledMonths} ({pct(pace.personal.recall)})
+              </td>
+              <td className="py-3">
+                {pace.fixed.warnedInTime} of {pace.fixed.troubledMonths} ({pct(pace.fixed.recall)})
+              </td>
+            </tr>
+            <tr>
+              <td className="py-3">Warned in a month that was fine</td>
+              <td className="py-3 font-extrabold">
+                {pace.personal.warnedButFine} of {pace.personal.fineMonths} ({pct(pace.personal.falseAlarmRate)})
+              </td>
+              <td className="py-3">
+                {pace.fixed.warnedButFine} of {pace.fixed.fineMonths} ({pct(pace.fixed.falseAlarmRate)})
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="mt-4 text-lg text-[#6B7280]">It warns in time more often, at the cost of a few extra messages. It still misses most troubled months, so it is a friendly extra; the reserve is the safety net. It never blocks a spend.</p>
+      </section>
 
       <p className="mt-8 rounded-2xl bg-[#FFB400]/15 px-6 py-4 text-center text-2xl font-semibold text-[#002E6E]">
         All results on simulated users. Real-world performance to be proven in the 45-day pilot.
