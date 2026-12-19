@@ -10,7 +10,7 @@
 import { addDays, currentMonthIST, dateIn, firstDay, type ISODate, type YearMonth } from "./dates";
 import { runWorld } from "./engine";
 import { isScenarioId, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
-import type { Mandate, MandateExecution, PendingRefund, Persona, SimEventRecord, Transaction, WorldRun } from "./types";
+import { MANDATE_PRIORITY, type Mandate, type MandateExecution, type PendingRefund, type Persona, type SimEventRecord, type Transaction, type WorldRun } from "./types";
 import { RuleForecaster, type Forecaster } from "../engine/forecast";
 import { AIForecaster } from "../ai/AIForecaster";
 import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type KeptCommitment, type OnRun as EngineOnRun, type Offer } from "../engine/simulateOn";
@@ -31,7 +31,7 @@ export { SCENARIOS, SCENARIO_IDS, SCENARIO_BY_ID, type ScenarioDef, type Scenari
 export { BOUNCE_CHARGE, runWorld } from "./engine";
 export { currentMonthIST, addDays, dateIn, ordinal, type ISODate, type YearMonth } from "./dates";
 
-export const DEFAULT_SCENARIO: ScenarioId = "normal_month";
+export const DEFAULT_SCENARIO: ScenarioId = "hero_demo";
 
 export function scenarioRef(id: ScenarioId, demoMonth: YearMonth = currentMonthIST()) {
   return `${id}@${demoMonth}`;
@@ -208,6 +208,13 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
 
   const until = addDays(date, 30);
   const mandates = new Map(run.spec.mandates.map((m) => [m.id, m]));
+  // an AutoPay approved during the run is not in the spec: rebuild it from its request so its dues can be listed
+  for (const o of onRun?.offers ?? []) {
+    if (o.kind !== "autopay" || o.decision !== "accept" || !o.request) continue;
+    const { payee, amount, dueDay } = o.request;
+    const mid = `${run.spec.persona.id}-new-${dueDay}`;
+    mandates.set(mid, { id: mid, type: "EMI", payee, amount: { kind: "fixed", value: amount }, frequency: "monthly", dueDay, priority: MANDATE_PRIORITY.EMI, method: "upi_autopay" });
+  }
   const upcoming: UpcomingDue[] = [];
   for (const due of run.dues) {
     if (due.date <= date || due.date > until) continue;
@@ -253,7 +260,8 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
       eventsToday: sdEvents.filter((e) => e.date === date),
       paceAlert: pace.filter((e) => e.date > addDays(date, -3)).at(-1),
       offersToday: run.offers.filter((o) => o.date === date),
-      waitingFor: run.waitingFor,
+      // the run stops on the day of an unanswered offer, which may be days ahead: show it only once that day comes
+      waitingFor: run.waitingFor.filter((o) => o.date <= date),
       haltedAt: run.haltedAt,
       bridges: run.bridges.filter((b) => (b.usedOn ?? b.offeredOn) <= date),
       spendHeldBack: Object.entries(run.spendHeldBack).filter(([d]) => d <= date).reduce((s, [, v]) => s + v, 0),

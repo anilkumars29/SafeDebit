@@ -1,0 +1,93 @@
+# SafeDebit: 3-minute demo script
+
+One scenario only: **12. Priya: the full story**. Laptop on the projector: **https://safedebit.vercel.app/panel**. iPhone: the SafeDebit app, mirrored or held up.
+
+Amounts are for **December 2026**. The story works in other months too, but some amounts change a little: read them off the screen.
+
+## Before you go on (5 minutes earlier)
+
+1. Laptop: click the highlighted card **12. Priya: the full story**. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**.
+2. iPhone: open the app. Settings → language **ಕನ್ನಡ**, then turn voice alerts on. Volume up, silent mode off.
+3. Run the whole story once. This also loads the voice audio, so it plays without a wait later.
+4. Open **/judge** in a second browser tab.
+5. Click **↺ Restart story**. The phone starts speaking the day 1 lines at once, so do this just before you begin.
+
+**To send a real push and email on stage:** set **Send real alerts: On** just before you click into day 2, and **Off** again after you tap Accept. Restart story clears the sent log, so they go out again each time.
+
+**Voice:** the Kannada lines last 7 to 30 seconds. Talk over them. Moving to the next day cuts the old line off.
+
+## The script
+
+### 0:00 · Moment 1 · Day 1 · AI finds the rent
+- **Click:** nothing yet. After your line, tap **Yes** on the phone.
+- **Judges see:** "We found a regular payment: Paid ₹12,000 to Lakshmamma K… Is this your rent?"
+- **Judges hear:** the same question in Kannada, then an early warning about the EMI on the 5th.
+- **Say:** "This is Priya. She pays ₹12,000 rent by hand every month, with no AutoPay, and our AI found it from her payment history."
+
+### 0:20 · Moment 2 · Day 2 · Salary is late
+- **Click:** **Next moment ⏭**. Then tap **Accept** on the phone.
+- **Judges see:** a bridge offer of ₹8,500 with a Key Fact Statement: fee ₹49, total ₹8,549, repaid from her next income.
+- **Judges hear:** the shortfall and the offer, with the fee and total, in Kannada (cut off when you move on).
+- **Say:** "Her salary hasn't come and her EMI is three days away, so SafeDebit offers a small bridge, with the full cost shown up front."
+
+### 0:45 · Moment 3 · Day 5 · EMI paid
+- **Click:** **Next moment ⏭**.
+- **Judges see:** green toast: ₹8,500 EMI paid, ₹4,000 from the reserve and ₹4,500 by the bridge.
+- **Judges hear:** "Done. Your EMI was paid…" in Kannada.
+- **Say:** "No bounce. And it borrowed only the ₹4,500 she really needed, not the full ₹8,500."
+
+### 1:00 · Moment 4 · Day 6 · Rent protected, and Rules vs AI
+- **Click:** **Next moment ⏭**. Then **Forecaster: Rules**. Then back to **AI**.
+- **Judges see:** the strip above the timeline says the ₹12,000 rent went through. With Rules it turns red: "rent transfer FAILED". With AI it goes through again.
+- **Judges hear:** nothing new.
+- **Say:** "Fixed rules can't see rent, so they let that money get spent and the rent fails; the AI knew about it and kept money back."
+
+### 1:25 · Moment 5 · Day 7 · Salary lands
+- **Click:** **Next moment ⏭**.
+- **Judges see:** "Bridge of ₹4,549 repaid from your income", and the reserve jumps to ₹16,435.
+- **Judges hear:** nothing new.
+- **Say:** "Salary lands: the bridge repays itself, and the money for her SIP, insurance and next EMI is set aside straight away."
+
+### 1:35 · Moment 6 · Day 9 · Is this EMI safe?
+- **Click:** **Next moment ⏭**. Then tap **Cancel** on the phone.
+- **Judges see:** "UNSAFE. Safe EMI: up to ₹2,300 / month (asked ₹8,900)", with the reasons.
+- **Judges hear:** the same verdict in Kannada.
+- **Say:** "She's about to take a phone on EMI for ₹8,900 a month; SafeDebit tells her, before she signs, that ₹2,300 is her safe limit."
+
+### 1:50 · Moment 7 · Day 14 · Spending heads-up
+- **Click:** **Next moment ⏭**.
+- **Judges see:** "You've spent ₹12,566 in 8 days, about 5.8 times your usual pace… Your SIP, insurance premium and subscription money is already kept safe. Totally your call."
+- **Judges hear:** the heads-up in Kannada.
+- **Say:** "After a shopping weekend it nudges her like a friend would, compared with her own normal, not a fixed limit."
+
+### 2:05 · Moment 8 · Days 15 and 20 · SIP and insurance paid
+- **Click:** **Next moment ⏭**, pause two seconds, **Next moment ⏭**.
+- **Judges see:** green toasts: ₹3,000 SIP, then ₹2,400 insurance, both paid from the reserve.
+- **Judges hear:** "Done…" in Kannada for each.
+- **Say:** "She overspent, and her SIP and insurance still went through."
+
+### 2:20 · Month end · OFF vs ON
+- **Click:** **Next moment ⏭** (31 December). Then **SafeDebit OFF**. Pause. Then **SafeDebit ON**.
+- **Judges see:** ON: 0 AutoPays failed, 0 rent transfers failed, ₹0 charges, bridge repaid. OFF: 3 AutoPays failed, 1 rent transfer failed, ₹2,000 in bounce charges, and red days across the timeline.
+- **Judges hear:** nothing new.
+- **Say:** "Same Priya, same month, without SafeDebit: three bounced AutoPays, a failed rent and ₹2,000 in charges; with it, zero."
+
+### 2:40 · /judge · Does it work beyond Priya?
+- **Click:** the **/judge** tab.
+- **Judges see:** AutoPay failures 9% → 0.3%, and bounce charges ₹3,50,000 → ₹9,000.
+- **Say:** "Across 200 simulated users, first-attempt failures fall from 9% to 0.3%; a 45-day pilot would prove it with real ones."
+
+### 3:00 · Stop
+
+## If something goes wrong
+
+- **"Waiting for the phone…" and Next moment is grey:** answer the card on the phone. If the phone is stuck, set **Auto-accept** and carry on. The phone EMI is then approved instead of cancelled; nothing else in this month changes.
+- **No voice:** keep going. Everything spoken is also on the screen.
+- **Lost your place:** click **↺ Restart story**, or click any numbered badge to jump to that day.
+
+## Questions judges may ask
+
+- **"Why did the rent go through if salary was late?"** A friend repaid Priya ₹10,400 on the 6th. SafeDebit had kept ₹2,000 of her own money from being spent, and together that covered the ₹12,000. With Rules, or without SafeDebit, the same repayment arrives and the rent still fails.
+- **"Is spending blocked?"** Money in the reserve can't be spent, so a ₹24,990 TV on the 13th did not go through. That is the "Spending held back" tile. The heads-up itself blocks nothing.
+- **"Is next month's rent already set aside?"** No. The reserve covers AutoPays. Rent paid by hand is kept aside in the bank once it falls due before the next salary.
+- **"Is this real data?"** No. Priya and the 200 users are simulated, the bridge is simulated, and the fees and limits are illustrative.

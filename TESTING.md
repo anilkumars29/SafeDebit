@@ -26,7 +26,7 @@ All scenarios run in the current month (December 2026). "Day 5" means 5 December
 12. User decisions switch: Ask on phone (offers wait for your tap) or Auto-accept.
 13. Forecaster switch: Rules or AI.
 14. Send real alerts switch: Off or On (real push and Gmail).
-15. 11 scenario cards: each loads its person at day 1 and clears old decisions.
+15. 12 scenario cards: each loads its person at day 1 and clears old decisions. The first, highlighted card is the main demo (Group M), with Next moment and Restart story buttons.
 16. −1, +1, +7 and Play/Pause move the date; you can also click a day in the timeline or in the chart.
 17. OFF → ON comparison tiles: AutoPays failed, EMI/insurance failed, bounce charges, bridges used, spending held back.
 18. Timeline with coloured dots per event and a failure risk % under each due date (ON only).
@@ -683,11 +683,63 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 
 ---
 
+## Group M. Hero demo
+
+**Start:** laptop on /panel, phone on Home. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**. Amounts below are for December 2026. Some change a little in other months.
+
+### M1. The card and Restart
+1. Click the wide, highlighted card **12. Priya: the full story**.
+2. **Pass:** the date is 1 December. The timeline has badges 1 to 8 on days 1, 2, 5, 6, 7, 9, 14, 15 and 20 (badge 8 is on both 15 and 20). Pointing at a badge shows its label.
+3. **Pass:** the panel says "Waiting for the phone…" and **Next moment ⏭** is greyed out.
+
+### M2. Rent found (day 1)
+1. On the phone, read the card "We found a regular payment: Paid ₹12,000 to Lakshmamma K… Is this your rent?". Tap **Yes**.
+2. **Pass:** **Next moment ⏭** becomes clickable.
+
+### M3. Bridge (day 2)
+1. Click **Next moment ⏭**.
+2. **Pass:** the phone offers a ₹8,500 bridge with a Key Fact Statement (₹49 fee, repay from the next income).
+3. Tap **Accept**.
+
+### M4. EMI and rent (days 5 and 6)
+1. Click **Next moment ⏭**. **Pass:** green toast: ₹4,000 from the reserve and ₹4,500 by the bridge.
+2. Click **Next moment ⏭**. **Pass:** the strip above the timeline says the ₹12,000 rent went through.
+3. Set **Forecaster: Rules**. **Pass:** the strip turns red: the rent transfer FAILED.
+4. Set **AI** again. **Pass:** the rent went through.
+
+### M5. Salary (day 7)
+1. Click **Next moment ⏭**.
+2. **Pass:** "Bridge of ₹4,549 repaid from your income", and the reserve is ₹16,435.
+
+### M6. Safe EMI check (day 9)
+1. Click **Next moment ⏭**.
+2. **Pass:** the phone says a ₹8,900 phone EMI is not safe, and a safe EMI is up to ₹2,300.
+3. Tap **Cancel**.
+
+### M7. Spending heads-up (day 14)
+1. Click **Next moment ⏭**.
+2. **Pass:** the heads-up says ₹12,566 in 8 days, about 5.8 times the usual pace, counted from the 7th.
+
+### M8. SIP, insurance, month end
+1. Click **Next moment ⏭** twice. **Pass:** green toasts for the ₹3,000 SIP (day 15) and the ₹2,400 insurance premium (day 20).
+2. Click **Next moment ⏭** again. **Pass:** day 31, a green strip with 0 AutoPays failed, and the button is greyed out.
+3. Set **SafeDebit OFF**. **Pass:** red strip: 3 AutoPays failed, 1 rent transfer failed, ₹2,000 in bounce charges.
+4. Set **SafeDebit ON** again.
+
+### M9. Restart story
+1. Set **Auto-accept**, then click **↺ Restart story**.
+2. **Pass:** day 1, and the switch is still on **Auto-accept**. The phone goes to Home and, with voice alerts on, speaks the day 1 lines again.
+3. Set **Ask on phone** and click **↺ Restart story** once more. **Pass:** the rent card is waiting again.
+
+**If any step is different:** tell me the step number, the date on the panel and what you saw.
+
+---
+
 ## Reset everything at the end
 
 1. On the panel, set **Send real alerts: Off**. Check that the switch is not red.
 2. Set **SafeDebit ON**, **Ask on phone** and **AI**.
-3. Click scenario card **3. Meena (Salary is late)**. The date shows Tue 1 December.
-4. On the phone, Settings → language **ಕನ್ನಡ** (Meena's default).
+3. Click the highlighted card **12. Priya: the full story**, then **↺ Restart story**. The date shows day 1, and its sent alerts are cleared.
+4. On the phone, Settings → language **ಕನ್ನಡ** (Priya's default).
 5. Swipe the SafeDebit app away and reopen it.
-6. Tell me "reset done". I'll clear the alert log, so push and Gmail alerts can be sent again in the real demo.
+6. To send push and Gmail alerts again for another scenario, tell me "reset done" and I'll clear its alert log.

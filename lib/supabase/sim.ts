@@ -112,6 +112,14 @@ export async function clearDecisions(scenarioKey: string) {
   await sb.from("sim_decisions").delete().eq("scenario_key", scenarioKey); // best effort (table may not exist yet)
 }
 
+/** Forget which real alerts were sent for a scenario, so a replay can send them again. */
+export async function clearAlertLog(scenarioKey: string) {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from("alert_log").delete().like("alert_key", `${scenarioKey}|%`);
+  if (error && !/relation|does not exist|schema cache/i.test(error.message)) throw error;
+}
+
 /** Latest decision per offer key for a scenario, kept live via Realtime. */
 export function useDecisions(scenarioKey: string | null) {
   const [rows, setRows] = useState<SimDecision[]>([]);

@@ -9,6 +9,8 @@ import type { Lang } from "./templates";
 // ---------------------------------------------------------------------------
 const decoded = new Map<string, AudioBuffer>();
 let chain: Promise<void> = Promise.resolve();
+let turn = 0; // bumped by stopSpeaking: lines queued before it are dropped
+let playing: AudioBufferSourceNode | null = null;
 
 async function load(text: string, lang: Lang): Promise<AudioBuffer> {
   const key = `${lang}|${text}`;
@@ -29,20 +31,33 @@ function play(buf: AudioBuffer): Promise<void> {
     const src = ac.createBufferSource();
     src.buffer = buf;
     src.connect(ac.destination);
-    src.onended = () => resolve();
+    src.onended = () => {
+      if (playing === src) playing = null;
+      resolve();
+    };
+    playing = src;
     src.start();
   });
 }
 
 /** Queue a line; lines play one after another. Resolves when this line has finished. */
 export function speak(text: string, lang: Lang): Promise<void> {
+  const mine = turn;
   const next = chain.then(async () => {
+    if (mine !== turn) return;
     const ac = getAudioContext();
     if (ac?.state === "suspended") await ac.resume().catch(() => {});
-    await play(await load(text, lang));
+    const buf = await load(text, lang);
+    if (mine === turn) await play(buf);
   });
   chain = next.catch(() => {});
   return next;
+}
+
+/** Stop the current line and drop everything queued so far. */
+export function stopSpeaking() {
+  turn++;
+  playing?.stop();
 }
 
 /** Start downloading audio early so it plays instantly later. */

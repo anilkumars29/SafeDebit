@@ -164,9 +164,14 @@ export function voiceLinesFor(view: SimView, lang: Lang): VoiceLine[] {
     if (e.type === "shortfall_predicted") {
       const m = mandateOf(p.dueKey);
       if (!m || typeof p.shortfall !== "number" || e.stage === "held_in_bank" || e.stage === "no_fix") return;
-      const amount = num(Number(p.amount));
+      // early warnings carry only the due's key: take the amount and date from the engine's due list
+      const due = view.upcoming.find((u) => u.mandate.id === m.id);
+      const dueAmount = p.amount ?? due?.amount;
+      const dueDate = p.dueDate ?? due?.date;
+      if (dueAmount === undefined || dueDate === undefined) return;
+      const amount = num(Number(dueAmount));
       const short = num(p.shortfall);
-      out.push({ key, event: e.type, numbers: [amount, short], text: fill(T.shortfall[lang], { type: TYPE[lang][m.type], amount, payee: m.payee, date: spokenDate(String(p.dueDate), lang), short }) });
+      out.push({ key, event: e.type, numbers: [amount, short], text: fill(T.shortfall[lang], { type: TYPE[lang][m.type], amount, payee: m.payee, date: spokenDate(String(dueDate), lang), short }) });
     } else if (e.type === "bridge_offered") {
       const kfs = p.kfs as { amount: number; fee: number; totalRepayable: number; repaymentDate: string; lender: string; paidTo: string } | undefined;
       const m = mandateOf(p.dueKey);

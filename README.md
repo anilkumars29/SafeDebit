@@ -33,7 +33,7 @@ scripts/make-icons.mjs   regenerates the placeholder "SD" icons
 
 `simulate(scenario, simDate)` in `lib/sim` is a pure, seeded function that returns a user's full state on a date (balance, transactions, mandate outcomes, upcoming dues). The phone and the panel both call it with the shared `sim_state`, so they always agree. `sim_state.scenario_id` holds `"<scenarioId>@<YYYY-MM>"` to pin the demo month.
 
-- 11 demo scenarios: `lib/sim/scenarios.ts` (each with persona, key dates and expected baseline outcome)
+- 12 demo scenarios (`hero_demo` is the default and first card, plus 11 single-topic ones): `lib/sim/scenarios.ts` (each with persona, key dates and expected baseline outcome)
 - The world here runs **without** SafeDebit: AutoPays bounce when the bank balance is short (₹500 illustrative charge, one retry after 3 days)
 - `npm test` checks every scenario's expected outcome across 24 different demo months
 - `npm run cohort` writes ~200 simulated users (9 months each) to `data/cohort/*.jsonl` (gitignored) and prints a summary
@@ -119,6 +119,12 @@ A friendly heads-up when someone spends much faster than their own normal patter
 - Shown only with SafeDebit ON and Forecaster: AI. Goes out by voice, push and email like the other alerts.
 - `npm run eval:pace` compares it with a fixed rule on test users and writes `data/results/phase6_pace.json` (add `-- --train` for the train-user sweep used to pick the 10%).
 
+## Hero demo scenario
+
+`hero_demo` ("12. Priya: the full story") shows every feature in one month. Script: [DEMO.md](DEMO.md). Only Priya's inputs are set in `scenarios.ts`; the story days and captions in `lib/sim/story.ts` are read from the finished run, so they cannot drift from the engine. `lib/sim/story.test.ts` checks every moment in the current month, the next two and all of 2026-2027.
+
+One input exists because of an engine rule: on the EMI day the engine uses bank money down to ₹2,000 before it uses a bridge, so ₹12,000 rent cannot be paid the next day from what is left. A friend (Sneha R) repays ₹10,400 on the 6th, in all three worlds. With AI the kept-aside ₹2,000 makes up the rest; with Rules it has been spent and the rent fails.
+
 ### Button checklist
 
 **Phone, header and navigation**
@@ -175,6 +181,8 @@ A friendly heads-up when someone spends much faster than their own normal patter
 | Send real alerts: Off / On | Enables real push and email sends |
 | Judge view ↗ | Opens `/judge` |
 | Ping phone | Realtime ping toast on the phone |
-| 11 scenario cards | Load a scenario at day 1 and clear its decisions |
+| 12 scenario cards | Load a scenario at day 1 and clear its decisions |
+| Next moment ⏭ (hero scenario) | Jumps to the next numbered story day, then month end. Stops at a phone decision |
+| ↺ Restart story (hero scenario) | Back to day 1, clears decisions and the sent-alert log, keeps every switch. The phone speaks its lines again |
 | −1 / +1 / +7, Play / Pause | Move the simulated date (and dispatch alerts if real alerts are on) |
 | Timeline days, chart click | Jump to that day |

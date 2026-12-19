@@ -5,7 +5,7 @@ import { recordDecision, useSimulation } from "@/lib/supabase/sim";
 import type { PingPayload, SimEvent } from "@/lib/supabase/types";
 import { useWorld } from "@/lib/useWorld";
 import { playChime, voiceAlertsEnabled } from "@/lib/audio";
-import { prefetch, speak } from "@/lib/voice/client";
+import { prefetch, speak, stopSpeaking } from "@/lib/voice/client";
 import { voiceLinesFor, type Lang } from "@/lib/voice/templates";
 import type { Offer } from "@/lib/sim";
 import { shortDate } from "@/lib/format";
@@ -47,8 +47,19 @@ export default function PhoneApp() {
     timer.current = setTimeout(() => setToast(null), 4500);
   }, []);
 
+  // "Restart story" on the panel: speak every line again and go back to Home
+  const spoken = useRef(new Set<string>());
+  const [replay, setReplay] = useState(0);
   const onEvent = useCallback(
     (e: SimEvent) => {
+      if (e.type === "restart") {
+        stopSpeaking();
+        spoken.current.clear();
+        setPaceSeen(null);
+        setTab("home");
+        setReplay((n) => n + 1);
+        return;
+      }
       if (e.type !== "ping") return;
       const p = e.payload as Partial<PingPayload>;
       const latency = p.sent_at ? Date.now() - p.sent_at : null;
@@ -88,10 +99,15 @@ export default function PhoneApp() {
     if (!voiceOn) playChime();
   }, [paidKey, paidMsg, showToast, voiceOn]);
 
+  // hero story: moving to another day cuts off the previous day's lines, so the voice never lags the demo
+  const storyDay = view?.scenario.hero ? view.simDate : null;
+  useEffect(() => {
+    if (storyDay) stopSpeaking();
+  }, [storyDay]);
+
   // spoken alerts (Sarvam), in the chosen language, each line once
   const lines = view && voiceOn ? voiceLinesFor(view, lang) : [];
   const linesKey = lines.map((l) => `${lang}:${l.key}`).join("|");
-  const spoken = useRef(new Set<string>());
   useEffect(() => {
     if (!linesKey) return;
     for (const l of voiceLinesFor(view!, lang)) {
@@ -101,7 +117,7 @@ export default function PhoneApp() {
       prefetch(l.text, lang);
       speak(l.text, lang).catch((e) => showToast({ id: k, title: "Voice unavailable", body: e instanceof Error ? e.message : String(e) }));
     }
-  }, [linesKey, view, lang, scenarioKey, showToast]);
+  }, [linesKey, view, lang, scenarioKey, showToast, replay]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {

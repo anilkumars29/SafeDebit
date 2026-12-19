@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { clearDecisions, emitEvent, fetchRecentEvents, setScenario, setSimDate, setSimFlags, useSimulation } from "@/lib/supabase/sim";
+import { clearAlertLog, clearDecisions, emitEvent, fetchRecentEvents, setScenario, setSimDate, setSimFlags, useSimulation } from "@/lib/supabase/sim";
 import type { ConnectionStatus, SimEvent, SimState } from "@/lib/supabase/types";
 import { addDays, currentMonthIST, dateIn, ordinal, runScenario, runScenarioOn, scenarioRef, SCENARIOS } from "@/lib/sim";
 import { buildTimeline, type DayMarker } from "@/lib/sim/timeline";
+import { nextStoryDate, storyMoments, storyOutcome } from "@/lib/sim/story";
 import { metrics } from "@/lib/engine/compare";
 import { useWorld } from "@/lib/useWorld";
 import { inr, shortDate } from "@/lib/format";
@@ -106,6 +107,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const timeline = useMemo(() => buildTimeline(sr, world), [sr, world]);
   const simDate = view!.simDate;
   const { start, end } = sr.horizon;
+  const moments = useMemo(() => storyMoments(scenarioId, demoMonth), [scenarioId, demoMonth]);
+  const isHero = moments.length > 0;
+  const moment = moments.findLast((m) => m.date <= simDate);
+  const outcome = moment && storyOutcome(moment, world);
+  const nextStop = isHero ? nextStoryDate(scenarioId, demoMonth, simDate) : null;
   const sd = view!.safedebit;
   const waiting = mode === "on" && !!sd?.waitingFor.length;
   const limit = mode === "on" && onRun.haltedAt ? onRun.haltedAt : end;
@@ -158,6 +164,20 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
     run("scenario", async () => {
       await clearDecisions(key); // replay from a clean slate
       await setScenario(key, dateIn(month, 1));
+    });
+  };
+
+  // Restart story: day 1, no decisions, alerts may be sent again; every switch stays as it is
+  const restartStory = () => {
+    setPlaying(false);
+    setAlertLog([]);
+    const month = currentMonthIST();
+    const key = scenarioRef(scenarioId, month);
+    run("scenario", async () => {
+      await clearDecisions(key);
+      await clearAlertLog(key);
+      await setScenario(key, dateIn(month, 1));
+      await emitEvent("restart", { scenario: key }); // the phone speaks its lines again
     });
   };
 
@@ -288,6 +308,21 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
             {SCENARIOS.map((sc) => {
               const active = sc.id === scenarioId;
+              if (sc.hero)
+                return (
+                  <button
+                    key={sc.id}
+                    onClick={() => pickScenario(sc.id)}
+                    disabled={busy === "scenario"}
+                    className={`col-span-full flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border-2 border-sky p-4 text-left transition disabled:opacity-50 ${active ? "bg-gradient-to-r from-navy to-sky text-white shadow-md" : "bg-mist hover:bg-sky/20"}`}
+                  >
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${active ? "bg-white text-navy" : "bg-sky text-white"}`}>★ Main demo</span>
+                    <span className="text-lg font-extrabold">
+                      {sc.n}. {sc.title}
+                    </span>
+                    <span className={`text-sm ${active ? "text-white/90" : "text-slate-600"}`}>{sc.story}</span>
+                  </button>
+                );
               return (
                 <button
                   key={sc.id}
@@ -307,10 +342,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
         </section>
 
         {/* OFF vs ON comparison */}
-        <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <section className={`grid grid-cols-2 gap-3 ${isHero ? "md:grid-cols-6" : "md:grid-cols-5"}`}>
           {[
             ["AutoPays failed", mOff.failedFirstAttempts, mOn.failedFirstAttempts, (n: number) => String(n)],
             ["EMI / insurance failed", mOff.failedEmiOrInsurance, mOn.failedEmiOrInsurance, (n: number) => String(n)],
+            ...(isHero ? [["Rent transfers failed", mOff.handPaidFailed, mOn.handPaidFailed, (n: number) => String(n)]] : []),
             ["Bounce charges paid", mOff.bounceCharges, mOn.bounceCharges, inr],
             ["Bridges used", mOff.bridgesUsed, mOn.bridgesUsed, (n: number) => String(n)],
             ["Spending held back", mOff.spendHeldBack, mOn.spendHeldBack, inr],
@@ -353,6 +389,21 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                   {label}
                 </button>
               ))}
+              {isHero && (
+                <>
+                  <button onClick={restartStory} disabled={busy === "scenario"} className="rounded-xl border border-slate-200 px-4 py-2 font-semibold hover:bg-slate-50 disabled:opacity-40">
+                    ↺ Restart story
+                  </button>
+                  <button
+                    onClick={() => nextStop && goTo(nextStop)}
+                    disabled={playing || !nextStop || busy !== null || (waiting && simDate >= limit)}
+                    title={waiting && simDate >= limit ? "Answer the card on the phone first" : undefined}
+                    className="rounded-xl bg-navy px-4 py-2 font-bold text-white disabled:opacity-40"
+                  >
+                    Next moment ⏭
+                  </button>
+                </>
+              )}
               <button
                 onClick={() => setPlaying((p) => !p)}
                 disabled={simDate >= end && !playing}
@@ -363,8 +414,28 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
             </div>
           </div>
 
+          {isHero && simDate === end ? (
+            <p className={`mb-3 rounded-2xl p-3 text-sm ${(mode === "on" ? mOn : mOff).failedDebits ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>
+              <b>End of the month · SafeDebit {mode.toUpperCase()}</b>
+              <br />
+              {((m) => `${m.failedFirstAttempts} AutoPays failed, ${m.handPaidFailed} rent transfer${m.handPaidFailed === 1 ? "" : "s"} failed, ${inr(m.bounceCharges)} in bounce charges${m.bridgesUsed ? `, ${m.bridgesRepaidOnTime} of ${m.bridgesUsed} bridge repaid on time` : ""}.`)(mode === "on" ? mOn : mOff)}
+            </p>
+          ) : moment && outcome && (
+            <p className={`mb-3 flex items-center gap-3 rounded-2xl p-3 text-sm ${outcome.ok ? "bg-mist" : "bg-red-50 text-red-800"}`}>
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-extrabold text-white ${outcome.ok ? "bg-navy" : "bg-red-600"}`}>{moment.n}</span>
+              <span>
+                <b>
+                  {shortDate(moment.date)} · {moment.title}
+                </b>
+                <br />
+                {outcome.text}
+              </span>
+            </p>
+          )}
+
           <div className="flex gap-[3px]">
             {timeline.map((d) => {
+              const badge = moments.find((m) => m.date === d.date);
               const selected = d.date === simDate;
               const past = d.date <= simDate;
               const failed = d.markers.some((m) => m.kind === "mandate" && !m.ok);
@@ -374,6 +445,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                   onClick={() => goTo(d.date)}
                   disabled={d.locked}
                   title={[
+                    ...(badge ? [`${badge.n}. ${badge.title}`] : []),
                     shortDate(d.date),
                     d.locked ? "Waiting for a phone decision" : `Bank ${inr(d.close)}${d.reserve !== undefined && mode === "on" ? ` · Reserve ${inr(d.reserve)}` : ""}`,
                     ...d.markers.map((m) => ("amount" in m && m.kind !== "topup" ? `${m.label} ${inr(m.amount)}` : m.label) + (m.kind === "mandate" ? (m.ok ? " ✓" : " ✕ FAILED") : "")),
@@ -383,6 +455,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                   }`}
                 >
                   <span className="font-semibold">{d.date.slice(5, 7) !== sr.demoMonth.slice(5) ? `${d.day}′` : d.day}</span>
+                  {isHero && (
+                    <span title={badge && `${badge.n}. ${badge.title}`} className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-extrabold ${badge ? (selected ? "bg-white text-navy" : "bg-navy text-white") : "invisible"}`}>
+                      {badge?.n}
+                    </span>
+                  )}
                   <span className="flex min-h-[18px] flex-col items-center gap-[2px]">
                     {d.markers.slice(0, 5).map((m, k) => (
                       <span key={k} className={`h-[6px] w-[6px] rounded-full ${markerClass(m)} ${selected ? "ring-1 ring-white" : ""}`} />
