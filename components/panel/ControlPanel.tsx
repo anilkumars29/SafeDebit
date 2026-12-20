@@ -16,6 +16,7 @@ import { Chips, LABELS, RuleChip, Sparkle, useAiLabels } from "../ai/chips";
 import { setPref } from "../phone/ui";
 import { askedPurchase, scriptedQuestion } from "@/lib/ask/afford";
 import BalanceChart from "./BalanceChart";
+import PastMonths from "./PastMonths";
 
 const STATUS: Record<ConnectionStatus, { label: string; cls: string }> = {
   live: { label: "Realtime connected", cls: "bg-emerald-100 text-emerald-700" },
@@ -626,6 +627,8 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
             </ul>
           </section>
         </div>
+
+        {isHero && <PastMonths view={view!} demoMonth={demoMonth} />}
 
         {mode === "on" && (
           <section className="rounded-3xl bg-white p-5 shadow-sm">

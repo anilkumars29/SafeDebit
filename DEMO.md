@@ -63,6 +63,8 @@ Amounts are for **December 2026**. The story works in other months too, but some
 - **Say:** "She asks before she signs. The AI understands her; fixed rules do the maths; and ₹2,300 is her safe limit, not ₹8,900."
 - **If the mic fails:** tap **Can I buy a new phone on EMI?**, then **₹8,900 a month**. Same answer.
 
+> **If a judge asks "how does the AI know?"** Scroll the panel to **What the AI learned from · Priya's last 3 months**. Salary came on the 1st each month, ₹12,000 went to the same person around the 5th, and her early-month fun spending is about ₹2,160. This is simulated history, and the panel says so.
+
 ### 1:50 · Moment 7 · Day 14 · Spending heads-up
 - **Click:** **Next moment ⏭**.
 - **Judges see:** "You've spent ₹12,566 in 8 days, about 5.8 times your usual pace… Your SIP, insurance premium and subscription money is already kept safe. Totally your call."

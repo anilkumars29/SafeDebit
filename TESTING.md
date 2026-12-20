@@ -721,6 +721,11 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 1. Click **Next moment ⏭**.
 2. **Pass:** "Bridge of ₹4,549 repaid from your income", and the reserve is ₹16,435.
 
+### M0. What the AI learned from (any day)
+1. On the panel, scroll below the balance chart. **Pass:** the table shows September, October and November next to December, with a pattern for salary, rent and spending.
+2. On day 1, December says "Not yet" in every row. On day 14, the spending row for December is far above "Her normal is about ₹2,160".
+3. Switch Forecaster to **Rules**. **Pass:** the patterns say "Not seen without the AI". Switch back to **AI**.
+
 ### M6. Afford Check (day 9)
 Run it once for each way of asking. Click **↺ Restart story** and come back to day 9 to repeat it.
 1. Click **Next moment ⏭**. **Pass:** the panel says "Waiting for Priya's question". The phone opens Ask SafeDebit: "Thinking of buying something big? Ask me if you can afford it."
