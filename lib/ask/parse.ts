@@ -141,6 +141,81 @@ function spending(view: SimView, raw: string, p: string | undefined, loose: bool
   return s.kind === "payee" || s.kind === "unknown" ? { name: "transactionsFor", args: { query: subject, ...when } } : { name: "spendByCategory", args: { category: subject, ...when } };
 }
 
+/** A thing to buy: "new phone", "iPhone 15". Numbers are fine here, unlike in names. */
+const thing = (s: string | undefined) => {
+  const t = s?.trim();
+  if (!t || t.length > 40 || t.split(/\s+/).length > 4 || EXTRA.test(t.replace(/\d/g, "")) || /\bemi\b|ईएमआई|ಇಎಂಐ/i.test(t) || !/^[\p{L}\p{M}\d .'-]+$/u.test(t)) return undefined;
+  return /फोन|ಫೋನ್/.test(t) ? "new phone" : t;
+};
+
+type On = (...patterns: string[]) => (string | undefined)[] | null;
+const MONTHLY = /month|\bemi\b|महीन|माह|मासिक|ईएमआई|ತಿಂಗಳ|ಮಾಸಿಕ|ಇಎಂಐ/i;
+
+/** "Can I buy a new phone on EMI of ₹8,900 a month?", "Can I spend ₹20,000 on a new phone?" */
+function afford(on: On, q: string, prev: Turn | null): Call | null {
+  const call = (item: string | undefined, amount: string | undefined, monthly: boolean): Call | null => {
+    const what = thing(item);
+    return item !== undefined && !what ? null : { name: "affordability_check", args: { item: what, amount: rupees(amount), ...(monthly ? { monthly } : {}) } };
+  };
+  let m: (string | undefined)[] | null;
+
+  // the answer to "How much is the phone, or what's the EMI?"
+  if (prev?.tool === "affordability_check") {
+    const price = /phone|price|cost|फोन|कीमत|ಫೋನ್|ಬೆಲೆ/i.test(q);
+    if (
+      (m = on(
+        "(?:(?:it'?s|it is|it costs|about|around|the (?:phone|price|emi) is|(?:an |the )?emi (?:of|is)) )*AMT(?: ?(?:a|per|every|each|/) ?month| monthly)?(?: emi)?",
+        "(?:(?:हर महीने|प्रति माह|फोन|कीमत|EMI|ईएमआई) )*AMT(?: (?:प्रति |हर )?(?:महीने|महीना|माह))?(?: (?:का|की|के))?(?: (?:EMI|ईएमआई))?(?: है)?",
+        "(?:(?:ತಿಂಗಳಿಗೆ|ಪ್ರತಿ ತಿಂಗಳು|ಫೋನ್|ಬೆಲೆ|EMI|ಇಎಂಐ) )*AMT(?: (?:ತಿಂಗಳಿಗೆ|ಪ್ರತಿ ತಿಂಗಳು))?(?: (?:EMI|ಇಎಂಐ))?",
+      ))
+    )
+      return call(prev.args.item as string | undefined, m[1], MONTHLY.test(q) || (!price && !!prev.args.emi));
+  }
+
+  // English
+  const CAN = "(?:can|could|should) i (?:safely )?";
+  const BUY = "(?:buy|get|purchase|take|afford)";
+  const ITEM = "(?:a |an |the |this |that |my )?(.+?)";
+  const PER = "(?: ?(?:a|per|every|each|/) ?month| monthly)";
+  const NOW = "(?: right now| now| today)?";
+  if ((m = on(`${CAN}${BUY} ${ITEM} (?:on|with|for|through) (?:an? |monthly )?emi(?:,? (?:of|at|for|with))? AMT${PER}?${NOW}`, `${CAN}${BUY} ${ITEM} (?:on|with|for|at) (?:an? )?AMT${PER}? emi${NOW}`, `${CAN}${BUY} ${ITEM} (?:for|at|with) AMT${PER}${NOW}`))) return call(m[1], m[2], true);
+  if ((m = on(`${CAN}(?:spend|pay|afford) AMT${PER} (?:on|for) ${ITEM}${NOW}`, `${CAN}(?:take|get|afford|pay) (?:an? )?emi of AMT${PER}?(?: (?:on|for) ${ITEM})?${NOW}`))) return call(m[2], m[1], true);
+  if ((m = on(`${CAN}${BUY} ${ITEM} (?:on|with|through) (?:an? )?emi${NOW}`))) return call(m[1], undefined, true);
+  if ((m = on(`${CAN}(?:spend|pay) AMT (?:on|for) (?:(?:a|an|this|that) |(?=new ))(.+?)${NOW}`, `${CAN}(?:buy|purchase) (?:an? )?AMT (.+?)${NOW}`))) return call(m[2], m[1], false);
+  if ((m = on(`${CAN}${BUY} ${ITEM} (?:for|at|worth|costing) AMT${NOW}`))) return call(m[1], m[2], false);
+  if ((m = on(`${CAN}(?:buy|purchase|afford) (?:(?:a|an|this|that) |(?=new ))(.+?)${NOW}`))) return call(m[1], undefined, false);
+
+  // Hindi
+  const HI = "(?:क्या )?(?:मैं )?(?:एक )?";
+  const HI_PER = "(?: (?:प्रति|हर) (?:माह|महीने|महीना)| महीने| महीना| मासिक)";
+  const HI_EMI = "(?:EMI|ईएमआई) (?:पर|में|से)";
+  const HI_FIRST = "(?:(?:हर|प्रति) (?:महीने|माह) )?";
+  const HI_BUY = "(?:खरीद|ले) सक(?:ता|ती|ते) ह(?:ूँ|ूं)";
+  const HI_SPEND = "खर्च कर सक(?:ता|ती|ते) ह(?:ूँ|ूं)";
+  if ((m = on(`${HI}${HI_FIRST}AMT${HI_PER}?(?: की| के| का| वाली)? ${HI_EMI} (?:एक )?(.+?) ${HI_BUY}`))) return call(m[2], m[1], true);
+  if ((m = on(`${HI}(.+?) ${HI_FIRST}AMT${HI_PER}?(?: की| के| का| वाली)? ${HI_EMI} ${HI_BUY}`))) return call(m[1], m[2], true);
+  if ((m = on(`${HI}${HI_EMI} (?:एक )?(.+?) ${HI_BUY}`, `${HI}(.+?) ${HI_EMI} ${HI_BUY}`))) return call(m[1], undefined, true);
+  if ((m = on(`${HI}AMT (?:का|की|के|में|वाला) (?:एक )?(.+?) ${HI_BUY}`, `${HI}AMT (?:एक )?((?:नया|नए|नये|नई) .+?) पर ${HI_SPEND}`))) return call(m[2], m[1], false);
+  if ((m = on(`${HI}((?:नया|नए|नये|नई) .+?) (?:पर|के लिए) AMT ${HI_SPEND}`, `${HI}(.+?) AMT में ${HI_BUY}`))) return call(m[1], m[2], false);
+  if ((m = on(`${HI}(.+?) ${HI_BUY}`))) return call(m[1], undefined, false);
+
+  // Kannada
+  const KN = "(?:ನಾನು )?(?:ಒಂದು )?";
+  const KN_FIRST = "(?:(?:ನಾನು )?(?:ತಿಂಗಳಿಗೆ|ಪ್ರತಿ ತಿಂಗಳು|ಮಾಸಿಕ) )?";
+  const KN_PER = "(?: (?:ತಿಂಗಳಿಗೆ|ಪ್ರತಿ ತಿಂಗಳು|ತಿಂಗಳ))";
+  const KN_EMI = "(?:EMI|ಇಎಂಐ) ?(?:ಯಲ್ಲಿ|ನಲ್ಲಿ|ಮೇಲೆ|ಮೂಲಕ|ಗೆ)";
+  const KN_OF = "(?: ?(?:ಗಳ|ಯ|ನ))?";
+  const KN_BUY = "(?:ಖರೀದಿಸ|ಖರೀದಿ ಮಾಡ|ಕೊಂಡುಕೊಳ್ಳ|ಕೊಳ್ಳ|ತೆಗೆದುಕೊಳ್ಳ|ತಗೊಳ್ಳ)ಬಹುದ(?:ೇ|ಾ)";
+  const KN_SPEND = "ಖರ್ಚು ಮಾಡಬಹುದ(?:ೇ|ಾ)";
+  if ((m = on(`${KN}${KN_FIRST}AMT${KN_OF}${KN_PER}? ${KN_EMI} (?:ನಾನು )?(?:ಒಂದು )?(.+?) ${KN_BUY}`))) return call(m[2], m[1], true);
+  if ((m = on(`${KN}(.+?) ${KN_FIRST}AMT${KN_OF}${KN_PER}? ${KN_EMI} ${KN_BUY}`))) return call(m[1], m[2], true);
+  if ((m = on(`${KN}${KN_EMI} (?:ಒಂದು )?(.+?) ${KN_BUY}`, `${KN}(.+?) ${KN_EMI} ${KN_BUY}`))) return call(m[1], undefined, true);
+  if ((m = on(`${KN}AMT ?(?:ಗಳಿಗೆ|ಗೆ|ಯ|ಗಳ)? (?:ಒಂದು )?(.+?) ${KN_BUY}`, `${KN}AMT (ಹೊಸ .+?) ?(?:ಗೆ|ಗಾಗಿ|ಮೇಲೆ|ಕ್ಕೆ) ${KN_SPEND}`))) return call(m[2], m[1], false);
+  if ((m = on(`${KN}(ಹೊಸ .+?) ?(?:ಗೆ|ಗಾಗಿ|ಮೇಲೆ|ಕ್ಕೆ) (?:ನಾನು )?AMT ${KN_SPEND}`))) return call(m[1], m[2], false);
+  if ((m = on(`${KN}(.+?) ${KN_BUY}`))) return call(m[1], undefined, false);
+  return null;
+}
+
 /** Names in "me, Ananya and Vikram". Null if any part is not a plain name. */
 function people(view: SimView, s: string): string[] | null {
   const parts = s.split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*/i).filter((x) => x && !/^(me|myself|i|us)$/i.test(x));
@@ -163,6 +238,7 @@ export function parseAsk(text: string, view: SimView, prev: Turn | null = null, 
     .trim()
     .replace(/^(?:(?:hey|hi|ok|okay|safedebit|please|कृपया|ದಯವಿಟ್ಟು),? )+/iu, "")
     .replace(/,? (?:please|प्लीज)$/iu, "")
+    .replace(/\be\.? ?m\.? ?i\b\.?/gi, "EMI")
     .replace(/^(?:can|could|would) you (?:please )?/i, "");
   /** Groups of the first pattern that matches the whole sentence. */
   const on = (...patterns: string[]): (string | undefined)[] | null => {
@@ -217,6 +293,10 @@ export function parseAsk(text: string, view: SimView, prev: Turn | null = null, 
   if ((m = on(`${SAVE} AMT (?:for|towards) (.+?)${DUE}`, `(?:create|set|make|start|add) (?:a |an )?(?:new )?(?:savings? )?goal of AMT(?: (?:for|towards) (.+?))?${DUE}`))) return goal(m[1], m[2], m[3], m[4], m[5]);
   if ((m = on(`${SAVE} AMT${DUE} (?:for|towards) (.+?)`))) return goal(m[1], m[5], m[2], m[3], m[4]);
   if ((m = on("(?:मुझे )?(?:(\\d{1,3}) महीने में )?(.+?) के लिए AMT (?:बचाने हैं|बचाना है)", "(?:ನನಗೆ |ನಾನು )?(?:(\\d{1,3}) ತಿಂಗಳಲ್ಲಿ )?(.+?) ?ಗಾಗಿ AMT (?:ಉಳಿಸಬೇಕು|ಉಳಿಸಬೇಕಿದೆ)"))) return goal(m[3], m[2], m[1]);
+
+  // ----- "can I buy this?" -----
+  const buy = afford(on, q, prev);
+  if (buy) return buy;
 
   // ----- dues, the reserve, safe to spend -----
   const spend = (amount: string | undefined, weekend: boolean): Call => ({ name: "canISpend", args: { amount: rupees(amount), ...(weekend ? { byDate: sunday(view) } : {}) } });

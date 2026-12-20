@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import type { AskAi } from "@/lib/ai/explain";
-import type { Intent } from "@/lib/pay/resolve";
+import type { AffordIntent, Intent } from "@/lib/pay/resolve";
 import type { Turn } from "@/lib/ask/spending";
 import { startRecording, type Recording } from "@/lib/voice/client";
 import type { Lang } from "@/lib/voice/templates";
@@ -15,13 +15,17 @@ export type AskReply = { ai?: AskAi } & (
 );
 
 /** One conversation with /api/ask. Remembers the last spending question, so follow-ups keep their subject. */
-export function useAsk(lang: Lang) {
-  const prev = useRef<Turn | null>(null);
+export function useAsk(lang: Lang, unfinished?: AffordIntent) {
+  // an Afford Check with no amount yet: the next sentence may be just the amount
+  const open = (i: AffordIntent): Turn => ({ tool: i.kind, args: { ...(i.item ? { item: i.item } : {}), ...(i.monthly ? { emi: "yes" } : {}) } });
+  const prev = useRef<Turn | null>(unfinished ? open(unfinished) : null);
   return async (payload: { text?: string; audio?: string }): Promise<AskReply> => {
     const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, lang, mime: "audio/wav", prev: prev.current }) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error ?? "Something went wrong");
     if (j.kind === "answer" && ["spendByCategory", "compareSpending", "topMerchants", "transactionsFor"].includes(j.tool)) prev.current = { tool: j.tool, args: j.args };
+    else if (j.intent?.kind === "affordability_check" && !j.intent.amount) prev.current = open(j.intent);
+    else if (prev.current?.tool === "affordability_check") prev.current = null;
     return j as AskReply;
   };
 }

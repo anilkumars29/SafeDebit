@@ -32,7 +32,7 @@ type Props = {
   focusAsk: number;
   act: (a: UserAction) => Promise<ActionResult>;
   /** a request to pay, split or save: opens the confirmation sheet (null = listen first) */
-  onIntent: (i: Intent | null, ai?: AskAi) => void;
+  onIntent: (i: Intent | null, ai?: AskAi, text?: string) => void;
 };
 
 export default function SafeDebitTab({ view, lang, voiceOn, focusAsk, act, onIntent }: Props) {
@@ -193,7 +193,7 @@ const SUGGESTIONS: Record<Lang, string[]> = {
   kn: ["ಈ ವಾರಾಂತ್ಯ ನಾನು 3,000 ರೂಪಾಯಿ ಖರ್ಚು ಮಾಡಬಹುದೇ?", "ಕಳೆದ ತಿಂಗಳು Swiggy ಗೆ ಎಷ್ಟು ಖರ್ಚಾಯಿತು?", "ಈ ತಿಂಗಳು ನನ್ನ EMI ಪಾವತಿಯಾಗುತ್ತದೆಯೇ?", "ನನ್ನ ಪಾವತಿಗಳಿಗೆ ಎಷ್ಟು ಹಣ ಮೀಸಲಿದೆ?", "{friend} ಗೆ ಊಟಕ್ಕೆ 500 ರೂಪಾಯಿ ಕಳುಹಿಸಿ"],
 };
 
-function AskSafeDebit({ view, friend, lang, voiceOn, onIntent }: { view: SimView; friend?: string; lang: Lang; voiceOn: boolean; onIntent: (i: Intent, ai?: AskAi) => void }) {
+function AskSafeDebit({ view, friend, lang, voiceOn, onIntent }: { view: SimView; friend?: string; lang: Lang; voiceOn: boolean; onIntent: (i: Intent, ai?: AskAi, text?: string) => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
   const ask = useAsk(lang);
@@ -213,8 +213,8 @@ function AskSafeDebit({ view, friend, lang, voiceOn, onIntent }: { view: SimView
       const r = await ask(p);
       if (p.audio) add({ role: "user", text: r.transcript });
       if (r.kind === "intent") {
-        add({ role: "bot", text: "Please check the details and confirm.", marks: requestMarks(r.ai, { intent: r.intent.kind }, view) });
-        onIntent(r.intent, r.ai);
+        add({ role: "bot", text: r.intent.kind === "affordability_check" ? "Here is your Afford Check." : "Please check the details and confirm.", marks: requestMarks(r.ai, { intent: r.intent.kind }, view) });
+        onIntent(r.intent, r.ai, r.transcript);
       } else {
         add({ role: "bot", text: r.answer, marks: requestMarks(r.ai, { tool: r.tool }, view), list: r.list, meta: `${r.tool}${r.source === "template" ? " · exact answer" : ""}` });
         if (voiceOn) speak(r.answer, r.lang, r.english);

@@ -129,11 +129,15 @@ export function useGlow(id: string, isAi: boolean): string {
 
 /** Shown while a line is being spoken. Only Sarvam's voice is called AI, not the phone's built-in one. */
 export function SpeakingChip() {
+  return <SpeakingNow className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center" />;
+}
+/** The same, inside a card or sheet. */
+export function SpeakingNow({ className }: { className: string }) {
   const who = useSyncExternalStore(watchSpeaking, speakingNow, () => null);
   if (!who) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center">
-      <div className="pointer-events-auto rounded-full bg-white p-1 shadow-lg">{who === "ai" ? <AiChip mark={voiceMark} /> : <RuleChip label="the phone's own voice" />}</div>
+    <div className={className}>
+      <div className="pointer-events-auto w-fit rounded-full bg-white p-1 shadow-lg">{who === "ai" ? <AiChip mark={voiceMark} /> : <RuleChip label="the phone's own voice" />}</div>
     </div>
   );
 }

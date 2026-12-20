@@ -63,6 +63,7 @@ function actionSpecs() {
     fn("sendMoney", "Send money to a person now.", { recipient: text, amount: rupees, note: text }),
     fn("payBill", "Pay a bill, EMI or premium now.", { biller: { type: "string", description: "in English, e.g. electricity" } }),
     fn("splitBill", "Split a bill with other people.", { total: rupees, people: { type: "array", items: text, description: "the others, not the user" }, note: text }),
+    fn("affordability_check", "Can the user afford to buy a thing?", { item: text, amount: rupees, monthly: { type: "boolean", description: "true if amount is an EMI" } }),
     fn("createGoal", "Save money for something.", { name: { type: "string", description: "short, in English" }, target: rupees, months: { type: "number", description: "if 'in N months'" }, month: { type: "number", description: "deadline month 1-12 if named" }, year: { type: "number" } }),
   ];
 }

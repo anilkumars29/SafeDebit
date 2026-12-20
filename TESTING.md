@@ -721,10 +721,15 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 1. Click **Next moment ⏭**.
 2. **Pass:** "Bridge of ₹4,549 repaid from your income", and the reserve is ₹16,435.
 
-### M6. Safe EMI check (day 9)
-1. Click **Next moment ⏭**.
-2. **Pass:** the phone says a ₹8,900 phone EMI is not safe, and a safe EMI is up to ₹2,300.
-3. Tap **Cancel**.
+### M6. Afford Check (day 9)
+Run it once for each way of asking. Click **↺ Restart story** and come back to day 9 to repeat it.
+1. Click **Next moment ⏭**. **Pass:** the panel says "Waiting for Priya's question". The phone opens Ask SafeDebit: "Thinking of buying something big? Ask me if you can afford it."
+2. **By voice** (uses a little Sarvam credit): tap the mic, say "Can I buy a new phone on EMI of ₹8,900 a month?", tap again. **Pass:** "Not safe", 20% of income, safe EMI up to ₹2,300, chips **AI understood your question** and **Rule: Afford Check maths**, and the answer is spoken.
+3. **By chip:** tap **Can I buy a new phone on EMI?** **Pass:** it asks "How much is the phone, or what's the EMI?" Tap **₹8,900 a month**. **Pass:** the same answer. The question chip says **Rule: known sentence**, because no AI was needed.
+4. **Typed, one-time price:** tap **Ask something else** and type "Can I spend ₹30,000 on a new phone?" **Pass:** "Not safe", what it would use, and the most that is safe to spend now.
+5. **Go ahead anyway:** ask the EMI question, tap **Go ahead anyway**. **Pass:** it asks "Are you sure?" **Go back** returns to the answer. **Yes, go ahead** approves the ₹8,900 EMI, which then shows under Upcoming dues from day 10. Restart the story afterwards.
+6. **Cancel:** **Pass:** "Cancelled. Your dues stay safe." The balance and reserve don't change, and **Next moment** works again.
+7. Optional: Settings → ಕನ್ನಡ or हिन्दी, and ask in that language. **Pass:** the answer is spoken in the Settings language (live Sarvam voice, or the phone's own voice).
 
 ### M7. Spending heads-up (day 14)
 1. Click **Next moment ⏭**.
@@ -846,8 +851,8 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 
 ### O6. Rules are never called AI (day 9)
 - **Do:**
-  - Go to the Safe EMI check on day 9.
-- **Pass:** the card shows only **Rule: safe EMI maths**.
+  - On day 9, ask with the chip and look at the Afford Check.
+- **Pass:** the answer shows only **Rule: Afford Check maths**.
 
 ### O7. Spending heads-up (day 14)
 - **Pass:** the card shows **AI noticed faster spending** and glows. "Why?" says this model doesn't give a percentage, and shows ₹12,566 against the usual ₹2,160.
@@ -870,6 +875,6 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 1. On the panel, set **Send real alerts: Off**. Check that the switch is not red.
 2. Set **SafeDebit ON**, **Ask on phone** and **AI**.
 3. Click the last card, **12. Priya: the full story**, then **↺ Restart story**. The date shows day 1, and its sent alerts are cleared.
-4. On the phone, Settings → language **ಕನ್ನಡ** (Priya's default).
+4. On the phone, Settings → language **English** (the live demo language).
 5. Swipe the SafeDebit app away and reopen it.
 6. To send push and Gmail alerts again for another scenario, tell me "reset done" and I'll clear its alert log.

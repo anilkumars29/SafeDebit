@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { SimView } from "@/lib/sim";
 import { friendsOf } from "@/lib/sim/story";
 import { MAX_ACTION, type ActionResult, type UserAction } from "@/lib/actions/types";
-import { checkPayment, contactsOf, goalDraft, matchBiller, matchContact, splitShares, type Biller, type Contact, type Intent, type Match } from "@/lib/pay/resolve";
+import { checkPayment, contactsOf, goalDraft, matchBiller, matchContact, splitShares, type AffordIntent, type Biller, type Contact, type Intent, type Match, type PayIntent } from "@/lib/pay/resolve";
 import { actionText, checkText } from "@/lib/voice/phase7";
 import { speak } from "@/lib/voice/client";
 import { inr, shortDate } from "@/lib/format";
@@ -18,7 +18,7 @@ import { Chips, useGlow } from "../ai/chips";
 const DEMO_PIN = "1234";
 
 type Act = (a: UserAction) => Promise<ActionResult>;
-type Props = { view: SimView; lang: Lang; voiceOn: boolean; intent: Intent | null; /** which AI heard or understood `intent`, when it came from a sentence */ ai?: AskAi; onClose: () => void; act: Act };
+type Props = { view: SimView; lang: Lang; voiceOn: boolean; intent: PayIntent | null; /** which AI heard or understood `intent`, when it came from a sentence */ ai?: AskAi; /** "Can I buy this?" has its own sheet */ onAfford: (i: AffordIntent, text: string, ai?: AskAi) => void; onClose: () => void; act: Act };
 
 /** Example requests with people this user really pays. */
 const examples = (view: SimView) => {
@@ -34,8 +34,8 @@ const secondary = "w-full rounded-2xl bg-mist py-3.5 font-bold text-navy active:
  * everything is matched, checked and confirmed on screen before anything is saved.
  * Mounted fresh for every request (key), so state never leaks between two payments.
  */
-export default function PayFlow({ view, lang, voiceOn, intent: first, ai: firstAi, onClose, act }: Props) {
-  const [intent, setIntent] = useState<Intent | null>(first);
+export default function PayFlow({ view, lang, voiceOn, intent: first, ai: firstAi, onAfford, onClose, act }: Props) {
+  const [intent, setIntent] = useState<PayIntent | null>(first);
   const [ai, setAi] = useState(firstAi);
   const [heard, setHeard] = useState("");
   const [done, setDone] = useState<string | null>(null);
@@ -62,6 +62,7 @@ export default function PayFlow({ view, lang, voiceOn, intent: first, ai: firstA
           lang={lang}
           voiceOn={voiceOn}
           onIntent={(i, t, by) => {
+            if (i.kind === "affordability_check") return onAfford(i, t, by);
             setAi(by);
             setHeard(t);
             setIntent(i);

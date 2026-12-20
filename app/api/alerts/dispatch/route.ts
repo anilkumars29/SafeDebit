@@ -1,6 +1,7 @@
 import * as webpush from "web-push";
 import { loadWorld, serverSupabase } from "@/lib/server/world";
 import { sendEmail } from "@/lib/server/composio";
+import { askedPurchase } from "@/lib/ask/afford";
 import { voiceLinesFor, type Lang } from "@/lib/voice/templates";
 
 // POST /api/alerts/dispatch: called by the panel after it moves the sim date,
@@ -45,6 +46,7 @@ export async function POST() {
 
     for (const line of linesIn("en")) {
       if (!PUSH_EVENTS.has(line.event)) continue;
+      if (line.event === "autopay_check_result" && askedPurchase(view)) continue; // hero story: the user asks, so the answer isn't pushed first
       const base = `${scenarioKey}|${line.key}`;
       // push: every subscribed phone, in its own language
       if (pub && priv && subs?.length && (await claim(`${base}|push`, "push"))) {

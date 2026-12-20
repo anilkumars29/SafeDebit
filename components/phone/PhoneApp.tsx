@@ -7,10 +7,12 @@ import { useWorld } from "@/lib/useWorld";
 import { playChime, voiceAlertsEnabled } from "@/lib/audio";
 import { prefetch, speak, stopSpeaking } from "@/lib/voice/client";
 import { voiceLinesFor, type Lang } from "@/lib/voice/templates";
-import type { Offer } from "@/lib/sim";
+import type { Offer, SimView } from "@/lib/sim";
 import { shortDate } from "@/lib/format";
 import type { ActionResult, UserAction } from "@/lib/actions/types";
-import type { Intent } from "@/lib/pay/resolve";
+import type { Intent, PayIntent } from "@/lib/pay/resolve";
+import { askedPurchase } from "@/lib/ask/afford";
+import Afford, { type AffordQuestion } from "./Afford";
 import PayFlow from "./PayFlow";
 import type { AskAi } from "@/lib/ai/explain";
 import { LABELS, resetGlow, SpeakingChip } from "../ai/chips";
@@ -45,7 +47,10 @@ export default function PhoneApp() {
   const [paceSeen, setPaceSeen] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   // the open pay / split / goal sheet; the number makes every request start fresh
-  const [flow, setFlow] = useState<{ n: number; intent: Intent | null; ai?: AskAi } | null>(null);
+  const [flow, setFlow] = useState<{ n: number; intent: PayIntent | null; ai?: AskAi } | null>(null);
+  // the open Afford Check, for one day only; `opened` = the purchase it has opened for by itself
+  const [afford, setAfford] = useState<{ n: number; date: string; q?: AffordQuestion } | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((t: ToastData) => {
@@ -66,6 +71,8 @@ export default function PhoneApp() {
         setPaceSeen(null);
         setTab("home");
         setFlow(null);
+        setAfford(null);
+        setOpened(null);
         setReplay((n) => n + 1);
         return;
       }
@@ -81,7 +88,24 @@ export default function PhoneApp() {
 
   const { state, status } = useSimulation(onEvent);
   const { view, scenarioKey, preview } = useWorld(state);
-  const openFlow = (intent: Intent | null, ai?: AskAi) => setFlow((f) => ({ n: (f?.n ?? 0) + 1, intent, ai }));
+  const openAfford = (q?: AffordQuestion) => {
+    setFlow(null);
+    if (view) setAfford((a) => ({ n: (a?.n ?? 0) + 1, date: view.simDate, q }));
+  };
+  const openFlow = (intent: Intent | null, ai?: AskAi, text = "") => {
+    if (intent?.kind === "affordability_check") return openAfford({ intent, ai, text });
+    setAfford(null);
+    setFlow((f) => ({ n: (f?.n ?? 0) + 1, intent, ai }));
+  };
+  // hero story, day 9: the user asks before anything is shown, so the phone opens the question by itself
+  const purchase = askedPurchase(view);
+  const toAsk = purchase && !purchase.decision ? purchase : undefined;
+  if (view && toAsk && opened !== toAsk.key) {
+    setOpened(toAsk.key);
+    setTab("home");
+    openAfford();
+  }
+  if (opened && view && !toAsk && view.simDate < opened.slice(-10)) setOpened(null); // replayed from an earlier day
   const realAlerts = state?.real_alerts === true;
   /** The only way this phone changes money: ask the simulator first, then save, then send real alerts if they are on. */
   const act = async (a: UserAction): Promise<ActionResult> => {
@@ -97,7 +121,7 @@ export default function PhoneApp() {
 
   // language: chosen in Settings for this scenario, else the persona's own language
   const chosen = usePref(scenarioKey ? `sd_lang:${scenarioKey}` : "sd_lang:none") as Lang | null;
-  const lang: Lang = chosen ?? (view?.persona.language as Lang) ?? "en";
+  const lang: Lang = chosen ?? (view?.scenario.hero ? "en" : (view?.persona.language as Lang)) ?? "en"; // the live demo runs in English
   const voiceOn = useSyncExternalStore(voiceSub, voiceAlertsEnabled, () => false);
 
   // failures: chime once
@@ -129,19 +153,21 @@ export default function PhoneApp() {
   }, [storyDay]);
 
   // spoken alerts, in the chosen language, each line once
-  const lines = view && voiceOn ? voiceLinesFor(view, lang) : [];
+  // the answer about the phone is spoken by the Afford Check, after she asks
+  const linesFor = useCallback((v: SimView, l: Lang) => voiceLinesFor(v, l).filter((x) => x.event !== "autopay_check_result" || !askedPurchase(v)), []);
+  const lines = view && voiceOn ? linesFor(view, lang) : [];
   const linesKey = lines.map((l) => `${lang}:${l.key}`).join("|");
   useEffect(() => {
     if (!linesKey) return;
-    const english = new Map(voiceLinesFor(view!, "en").map((l) => [l.key, l.text]));
-    for (const l of voiceLinesFor(view!, lang)) {
+    const english = new Map(linesFor(view!, "en").map((l) => [l.key, l.text]));
+    for (const l of linesFor(view!, lang)) {
       const k = `${scenarioKey}:${lang}:${l.key}`;
       if (spoken.current.has(k)) continue;
       spoken.current.add(k);
       prefetch(l.text, lang);
       speak(l.text, lang, english.get(l.key) ?? l.text);
     }
-  }, [linesKey, view, lang, scenarioKey, replay]);
+  }, [linesKey, view, lang, scenarioKey, replay, linesFor]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
@@ -150,9 +176,10 @@ export default function PhoneApp() {
   }, []);
 
   const sd = view?.mode === "on" ? view.safedebit : undefined;
-  const offers: { offer: Offer; waiting: boolean }[] = sd?.waitingFor.length
+  const offers: { offer: Offer; waiting: boolean }[] = (sd?.waitingFor.length
     ? sd.waitingFor.map((offer) => ({ offer, waiting: true }))
-    : (sd?.offersToday ?? []).map((offer) => ({ offer, waiting: false }));
+    : (sd?.offersToday ?? []).map((offer) => ({ offer, waiting: false }))
+  ).filter((o) => o.offer.key !== purchase?.key);
   const decide = async (offer: Offer, value: "accept" | "decline") => {
     if (scenarioKey) await recordDecision(scenarioKey, offer.date, offer.key, value);
   };
@@ -200,14 +227,17 @@ export default function PhoneApp() {
       </header>
 
       <main key={tab} className="animate-fade flex-1 px-4 pb-28 pt-4">
-        {tab === "home" && <HomeTab view={view} offers={offers} onDecide={decide} go={go} onAsk={() => { setFocusAsk((n) => n + 1); go("safedebit"); }} voiceOn={voiceOn} pace={pace && paceSeen !== paceKey ? pace : undefined} onPaceSeen={() => setPaceSeen(paceKey)} onShowSpending={(from) => { go("history"); setFocusHistory({ filter: "Debits", from }); }} onPay={() => openFlow(null)} act={act} />}
+        {tab === "home" && <HomeTab view={view} lang={lang} purchase={purchase} onAfford={() => openAfford()} offers={offers} onDecide={decide} go={go} onAsk={() => { setFocusAsk((n) => n + 1); go("safedebit"); }} voiceOn={voiceOn} pace={pace && paceSeen !== paceKey ? pace : undefined} onPaceSeen={() => setPaceSeen(paceKey)} onShowSpending={(from) => { go("history"); setFocusHistory({ filter: "Debits", from }); }} onPay={() => openFlow(null)} act={act} />}
         {tab === "safedebit" && <SafeDebitTab view={view} lang={lang} voiceOn={voiceOn} focusAsk={focusAsk} act={act} onIntent={openFlow} />}
         {tab === "history" && <HistoryTab view={view} focus={focusHistory} act={act} />}
         {tab === "settings" && <SettingsTab view={view} lang={lang} scenarioKey={scenarioKey} voiceOn={voiceOn} showToast={showToast} />}
         <p className="pt-6 text-center text-[11px] text-muted">Prototype for Paytm Build for India</p>
       </main>
 
-      {flow && view && <PayFlow key={flow.n} view={view} lang={lang} voiceOn={voiceOn} intent={flow.intent} ai={flow.ai} onClose={() => setFlow(null)} act={act} />}
+      {flow && view && <PayFlow key={flow.n} view={view} lang={lang} voiceOn={voiceOn} intent={flow.intent} ai={flow.ai} onAfford={(intent, text, ai) => openAfford({ intent, text, ai })} onClose={() => setFlow(null)} act={act} />}
+      {afford && view && afford.date === view.simDate && (
+        <Afford key={afford.n} view={view} lang={lang} voiceOn={voiceOn} offer={toAsk} first={afford.q} scenarioKey={scenarioKey} onDecide={decide} onIntent={openFlow} onClose={() => setAfford(null)} />
+      )}
 
       <SpeakingChip />
 

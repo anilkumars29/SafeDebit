@@ -8,7 +8,10 @@ import { RESERVE } from "../engine/config";
 import { allocate } from "../engine/priority";
 import { deadlineFrom, monthlyNeeded } from "../goals/plan";
 
-export type Intent =
+/** "Can I buy this?" Nothing is bought: the phone shows the Afford Check. */
+export type AffordIntent = { kind: "affordability_check"; item?: string; amount?: number; /** an EMI, not a one-time price */ monthly?: boolean };
+export type Intent = PayIntent | AffordIntent;
+export type PayIntent =
   | { kind: "send"; recipient?: string; amount?: number; note?: string }
   | { kind: "bill"; biller?: string }
   | { kind: "split"; total?: number; people?: string[]; note?: string }
@@ -214,6 +217,8 @@ export function toIntent(tool: string, args: Record<string, unknown>): Intent | 
       return { kind: "split", total: whole(args.total, 200_000), people: Array.isArray(args.people) ? args.people.flatMap((p) => text(p) ?? []).filter((p) => !/^(me|myself|i|self)$/i.test(p)).slice(0, 10) : [], note: label(args.note) };
     case "createGoal":
       return { kind: "goal", name: text(args.name), target: whole(args.target, 10_000_000), months: whole(args.months, 120), month: whole(args.month, 12), year: whole(args.year, 2100) };
+    case "affordability_check":
+      return { kind: "affordability_check", item: text(args.item), amount: whole(args.amount, 10_000_000), ...(args.monthly === true ? { monthly: true } : {}) };
     default:
       return null;
   }

@@ -14,6 +14,7 @@ import { aiActivity, aiRan, eventMarks, type AiAction } from "@/lib/ai/explain";
 import AiActivity from "../ai/AiActivity";
 import { Chips, LABELS, RuleChip, Sparkle, useAiLabels } from "../ai/chips";
 import { setPref } from "../phone/ui";
+import { askedPurchase, scriptedQuestion } from "@/lib/ask/afford";
 import BalanceChart from "./BalanceChart";
 
 const STATUS: Record<ConnectionStatus, { label: string; cls: string }> = {
@@ -126,7 +127,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
         const p = e.payload as { date: string; heard: string | null; by: string; tool: string | null };
         return [
           ...(p.heard ? [{ key: `${e.id}h`, date: p.date, who: `AI speech to text (${p.heard === "sarvam" ? "Sarvam" : "Whisper"})`, text: "heard a spoken request" }] : []),
-          ...(p.by === "model" ? [{ key: `${e.id}m`, date: p.date, who: "AI language model", text: `understood a request${p.tool ? `: ${p.tool.replace(/([A-Z])/g, " $1").toLowerCase()}` : ""}` }] : []),
+          ...(p.by === "model" ? [{ key: `${e.id}m`, date: p.date, who: "AI language model", text: `understood a request${p.tool ? `: ${p.tool.replace(/([A-Z])/g, " $1").replaceAll("_", " ").toLowerCase()}` : ""}` }] : []),
         ];
       });
   }, [events, scenarioKey]);
@@ -137,7 +138,12 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const moments = useMemo(() => storyMoments(scenarioId, demoMonth), [scenarioId, demoMonth]);
   const isHero = moments.length > 0;
   const moment = moments.findLast((m) => m.date <= simDate);
-  const outcome = moment && storyOutcome(moment, world);
+  // day 9: the story waits for her question, then for what she decides
+  const purchase = askedPurchase(view);
+  const toAsk = purchase && !purchase.decision ? purchase : undefined;
+  const restartedAt = events.find((e) => e.type === "restart" && e.payload.scenario === scenarioKey)?.created_at ?? "";
+  const question = toAsk && (events.find((e) => e.type === "afford_asked" && e.payload.scenario === scenarioKey && e.payload.date === simDate && e.created_at > restartedAt)?.payload as { question: string; answer: string } | undefined);
+  const outcome = toAsk && moment ? { ok: true, text: question ? `She asked: “${question.question}” ${question.answer}` : `On the phone, tap the mic and say: “${scriptedQuestion(toAsk)}”` } : moment && storyOutcome(moment, world);
   const nextStop = isHero ? nextStoryDate(scenarioId, demoMonth, simDate) : null;
   const sd = view!.safedebit;
   const waiting = mode === "on" && !!sd?.waitingFor.length;
@@ -243,7 +249,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const todayTx = view!.transactions.filter((t) => t.date === simDate);
   const failures = view!.failuresToday;
   const persona = sr.run.spec.persona;
-  const sdToday = sd?.eventsToday ?? [];
+  const sdToday = (sd?.eventsToday ?? []).filter((e) => !(toAsk && !question && e.decisionKey === toAsk.key));
 
   return (
     <div className="min-h-dvh bg-slate-50 text-navy">
@@ -408,7 +414,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               <p className="text-3xl font-bold">{new Date(`${simDate}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</p>
             </div>
             <div className="flex items-center gap-2">
-              {waiting && <span className="animate-pulse rounded-full bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-800">⏸ Waiting for the phone…</span>}
+              {waiting && <span className="animate-pulse rounded-full bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-800">⏸ {toAsk ? `Waiting for ${view!.persona.name.split(" ")[0]}'s ${question ? "answer" : "question"}` : "Waiting for the phone…"}</span>}
               {(
                 [
                   ["−1", -1],

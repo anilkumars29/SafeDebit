@@ -43,7 +43,7 @@ export function storyMoments(id: ScenarioId, ym: YearMonth): StoryMoment[] {
     [3, paid("EMI"), "EMI day"],
     [4, rentTx(run, ym)?.date, "Rent day"],
     [5, event("bridge_repaid"), "Salary lands: bridge repaid, reserve refilled"],
-    [6, event("autopay_check_result"), "Is a phone on EMI safe?"],
+    [6, event("autopay_check_result"), "Afford Check: can she buy a phone on EMI?"],
     [7, event("spending_pace"), "Spending heads-up after the shopping weekend"],
     [8, paid("SIP"), "SIP day"],
     [8, paid("insurance"), "Insurance day"],

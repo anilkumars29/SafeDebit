@@ -214,6 +214,12 @@ export function requestMarks(ai: AskAi | undefined, what: { intent?: string; too
         "It never decides or moves money",
       ],
     });
+  if (what.intent === "affordability_check") {
+    // one chip for the question, naming every model that had a part in it
+    if (out.ai.length) out.ai = [{ label: "understood your question", model: out.ai.map((m) => m.model).join(". "), confidence: null, signals: [ai?.heard ? "It turned your speech into the words shown on screen" : "It read what you want to buy and the amount from your words", "It doesn't decide the answer: that comes from fixed rules"] }];
+    else out.rules.push("known sentence");
+    return out;
+  }
   if (ai?.by === "code") out.rules.push("known sentence");
   const forecast = view && (pays || (what.tool && FORECAST_TOOLS.includes(what.tool))) ? forecastMark(view) : null;
   if (forecast) out.ai.push(forecast);

@@ -1,6 +1,7 @@
 // Pre-generated audio for the hero story: public/voice/<id>.mp3. The id comes from the exact words,
 // so a clip can only ever play for the sentence it was made from.
 import made from "./clips.json";
+import asked from "./clips-ask.json";
 import type { Lang } from "./templates";
 
 /** Short stable id of a line (cyrb53). */
@@ -18,5 +19,7 @@ export function clipId(text: string, lang: Lang): string {
 }
 
 const CLIPS = new Set<string>(made);
+/** Answers to the hero question (Afford Check, English only), in their own folder. */
+const ASKED = new Set<string>(asked);
 /** Address of the ready-made audio for this line, or null. */
-export const clipUrl = (text: string, lang: Lang) => (CLIPS.has(clipId(text, lang)) ? `/voice/${clipId(text, lang)}.mp3` : null);
+export const clipUrl = (text: string, lang: Lang) => (CLIPS.has(clipId(text, lang)) ? `/voice/${clipId(text, lang)}.mp3` : ASKED.has(clipId(text, lang)) ? `/voice-ask/${clipId(text, lang)}.mp3` : null);

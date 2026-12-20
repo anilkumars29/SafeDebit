@@ -7,35 +7,35 @@ Amounts are for **December 2026**. The story works in other months too, but some
 ## Before you go on (5 minutes earlier)
 
 1. Laptop: click the last card, **12. Priya: the full story**. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**.
-2. iPhone: open the app. Settings → language **ಕನ್ನಡ**, then turn voice alerts on. Volume up, silent mode off.
+2. iPhone: open the app. Settings → language **English**, then turn voice alerts on. Volume up, silent mode off.
 3. Run the whole story once. This also loads the voice audio, so it plays without a wait later. The story's voice is saved in the app for **December 2026** and uses no Sarvam credits. In any other month most lines need Sarvam live.
 4. Open **/judge** in a second browser tab.
 5. Click **↺ Restart story**. The phone starts speaking the day 1 lines at once, so do this just before you begin.
 
 **To send a real push and email on stage:** set **Send real alerts: On** just before you click into day 2, and **Off** again after you tap Accept. Restart story clears the sent log, so they go out again each time.
 
-**Voice:** the Kannada lines last 7 to 30 seconds. Talk over them. Moving to the next day cuts the old line off.
+**Voice:** the spoken lines last up to 30 seconds. Talk over them. Moving to the next day cuts the old line off.
 
 ## The script
 
 ### 0:00 · Moment 1 · Day 1 · AI finds the rent
 - **Click:** nothing yet. After your line, tap **Yes** on the phone.
 - **Judges see:** "We found a regular payment: Paid ₹12,000 to Lakshmamma K… Is this your rent?"
-- **Judges hear:** the same question in Kannada, then an early warning about the EMI on the 5th.
+- **Judges hear:** the same question, then an early warning about the EMI on the 5th.
 - **AI shown:** **AI detected rent** and **AI predicted a shortfall**, both with a glow. Tap the chip for "Why?".
 - **Say:** "This is Priya. She pays ₹12,000 rent by hand every month, with no AutoPay, and our AI found it from her payment history."
 
 ### 0:20 · Moment 2 · Day 2 · Salary is late
 - **Click:** **Next moment ⏭**. Then tap **Accept** on the phone.
 - **Judges see:** a bridge offer of ₹8,500 with a Key Fact Statement: fee ₹49, total ₹8,549, repaid from her next income.
-- **Judges hear:** the shortfall and the offer, with the fee and total, in Kannada (cut off when you move on).
+- **Judges hear:** the shortfall and the offer, with the fee and total (cut off when you move on).
 - **AI shown:** **AI predicted the shortfall**, next to grey **Rule: bridge eligibility**. The panel strip says 53% chance the EMI fails.
 - **Say:** "Her salary hasn't come and her EMI is three days away, so SafeDebit offers a small bridge, with the full cost shown up front."
 
 ### 0:45 · Moment 3 · Day 5 · EMI paid
 - **Click:** **Next moment ⏭**.
 - **Judges see:** green toast: ₹8,500 EMI paid, ₹4,000 from the reserve and ₹4,500 by the bridge.
-- **Judges hear:** "Done. Your EMI was paid…" in Kannada.
+- **Judges hear:** "Done. Your EMI was paid…"
 - **AI shown:** only the voice. Paying the EMI is a rule.
 - **Say:** "No bounce. And it borrowed only the ₹4,500 she really needed, not the full ₹8,500."
 
@@ -53,24 +53,27 @@ Amounts are for **December 2026**. The story works in other months too, but some
 - **Judges hear:** nothing new.
 - **Say:** "Salary lands: the bridge repays itself, and the money for her SIP, insurance and next EMI is set aside straight away."
 
-### 1:35 · Moment 6 · Day 9 · Is this EMI safe?
-- **Click:** **Next moment ⏭**. Then tap **Cancel** on the phone.
-- **Judges see:** "UNSAFE. Safe EMI: up to ₹2,300 / month (asked ₹8,900)", with the reasons.
-- **Judges hear:** the same verdict in Kannada.
-- **AI shown:** only the voice. The limit itself is **Rule: safe EMI maths**; say so, it is a strength.
-- **Say:** "She's about to take a phone on EMI for ₹8,900 a month; SafeDebit tells her, before she signs, that ₹2,300 is her safe limit."
+### 1:35 · Moment 6 · Day 9 · Afford Check: Priya asks
+- **Click:** **Next moment ⏭**. The panel says "Waiting for Priya's question" and the phone opens Ask SafeDebit.
+- **Priya says:** tap the mic, say **"Can I buy a new phone on EMI of ₹8,900 a month?"** ("eight thousand nine hundred rupees"), and tap the mic again.
+- **Judges see:** the Afford Check: "Not safe", 20% of income, "Safe EMI: up to ₹2,300 / month (asked ₹8,900)", with the reasons.
+- **Judges hear:** "This is not safe. An EMI of 8,900 rupees a month would take 20 percent of your income. A safe EMI for you is up to 2,300 rupees a month."
+- **AI shown:** **AI understood your question** (speech to text) and **AI voice** while it speaks. The answer itself is **Rule: Afford Check maths**; say so, it is a strength.
+- **Then:** tap **Cancel**. The phone says "Cancelled. Your dues stay safe."
+- **Say:** "She asks before she signs. The AI understands her; fixed rules do the maths; and ₹2,300 is her safe limit, not ₹8,900."
+- **If the mic fails:** tap **Can I buy a new phone on EMI?**, then **₹8,900 a month**. Same answer.
 
 ### 1:50 · Moment 7 · Day 14 · Spending heads-up
 - **Click:** **Next moment ⏭**.
 - **Judges see:** "You've spent ₹12,566 in 8 days, about 5.8 times your usual pace… Your SIP, insurance premium and subscription money is already kept safe. Totally your call."
-- **Judges hear:** the heads-up in Kannada.
+- **Judges hear:** the heads-up.
 - **AI shown:** **AI noticed faster spending**, with a glow.
 - **Say:** "After a shopping weekend it nudges her like a friend would, compared with her own normal, not a fixed limit."
 
 ### 2:05 · Moment 8 · Days 15 and 20 · SIP and insurance paid
 - **Click:** **Next moment ⏭**, pause two seconds, **Next moment ⏭**.
 - **Judges see:** green toasts: ₹3,000 SIP, then ₹2,400 insurance, both paid from the reserve.
-- **Judges hear:** "Done…" in Kannada for each.
+- **Judges hear:** "Done…" for each.
 - **AI shown:** only the voice. The payments are rules.
 - **Say:** "She overspent, and her SIP and insurance still went through."
 
@@ -94,7 +97,7 @@ Use these if you have time left, or if a judge asks "what else can it do?". They
 ### Moment 9 · Day 21 · Pay a friend by voice
 - **Do:** on the phone, **Home → Pay by voice**, tap the mic and say "Send ₹800 to Vikram for dinner". Tap the mic again. Check the details, tap **Pay ₹800**, and enter the demo PIN **1234**.
 - **Judges see:** Vikram N and his UPI ID, ₹800 from the bank, and "This is safe. It doesn't touch the money kept for your dues."
-- **Judges hear:** the same in Kannada, then the confirmation after paying.
+- **Judges hear:** the same, then the confirmation after paying.
 - **AI shown:** **AI heard your voice** (if you speak) and **AI forecast**, next to **Rule: payment safety check**. If you type this sentence, plain code understands it and the chip says **Rule: known sentence**.
 - **Say:** "The AI only understands the words. The engine checks the money, and she confirms it. Nothing is ever paid by the AI."
 - **Stronger version:** say "Send ₹6,500 to Vikram" first. It warns that this would use ₹1,187 kept for the EMI on 5 January, and offers the safe ₹3,313 instead. Close the sheet.

@@ -7,6 +7,8 @@ import { unlockAudio } from "@/lib/audio";
 import { friendsOf } from "@/lib/sim/story";
 import OfferCard from "../OfferCard";
 import PaceCard from "../PaceCard";
+import { PurchaseCard } from "../Afford";
+import type { Lang } from "@/lib/voice/templates";
 import { SavingsOffer } from "../Goals";
 import { eventMarks } from "@/lib/ai/explain";
 import { Chips, useGlow } from "../../ai/chips";
@@ -18,6 +20,10 @@ const TYPE_LABEL: Record<string, string> = { EMI: "EMI", SIP: "SIP", insurance: 
 
 type Props = {
   view: SimView | null;
+  lang: Lang;
+  /** hero story: the purchase the user asks about (Afford Check) */
+  purchase?: Offer;
+  onAfford: () => void;
   offers: { offer: Offer; waiting: boolean }[];
   onDecide: (offer: Offer, value: "accept" | "decline") => Promise<void>;
   go: (t: Tab) => void;
@@ -30,7 +36,7 @@ type Props = {
   act: (a: UserAction) => Promise<ActionResult>;
 };
 
-export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pace, onPaceSeen, onShowSpending, onPay, act }: Props) {
+export default function HomeTab({ view, lang, purchase, onAfford, offers, onDecide, go, onAsk, voiceOn, pace, onPaceSeen, onShowSpending, onPay, act }: Props) {
   const [notInPrototype, setNotInPrototype] = useState<string | null>(null);
   if (!view) return <HomeSkeleton />;
   const sd = view.mode === "on" ? view.safedebit : undefined;
@@ -67,6 +73,8 @@ export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pa
       {offers.map(({ offer, waiting }) => (
         <OfferCard key={offer.key} offer={offer} run={view.run} waiting={waiting} onDecide={(v) => onDecide(offer, v)} />
       ))}
+
+      {purchase && <PurchaseCard offer={purchase} lang={lang} onAsk={onAfford} />}
 
       {pace && <PaceCard event={pace} onSeen={onPaceSeen} onShowSpending={onShowSpending} />}
 

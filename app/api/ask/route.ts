@@ -20,7 +20,7 @@ import { LANGS, type Lang } from "@/lib/voice/templates";
 // The phone matches names, checks safety in code and always asks the user to confirm.
 const asTurn = (p: unknown): Turn | null => {
   const t = p as Turn | null;
-  if (!t || typeof t.tool !== "string" || !isSpendingTool(t.tool) || !t.args || typeof t.args !== "object") return null;
+  if (!t || typeof t.tool !== "string" || !(isSpendingTool(t.tool) || t.tool === "affordability_check") || !t.args || typeof t.args !== "object") return null;
   return { tool: t.tool, args: Object.fromEntries(Object.entries(t.args).flatMap(([k, v]) => (typeof v === "string" ? [[k.slice(0, 20), v.slice(0, 60)]] : []))) };
 };
 
@@ -55,12 +55,15 @@ export async function POST(req: NextRequest) {
     const intent = toIntent(asked.name, asked.args);
     if (intent) {
       // an amount the user did not literally say is dropped, and the phone asks for it
-      const amount = intent.kind === "send" ? intent.amount : intent.kind === "split" ? intent.total : intent.kind === "goal" ? intent.target : undefined;
+      const amount = intent.kind === "send" ? intent.amount : intent.kind === "split" ? intent.total : intent.kind === "goal" ? intent.target : intent.kind === "affordability_check" ? intent.amount : undefined;
       if (!amountIsSaid(amount, transcript)) {
         if (intent.kind === "send") delete intent.amount;
         else if (intent.kind === "split") delete intent.total;
         else if (intent.kind === "goal") delete intent.target;
+        else if (intent.kind === "affordability_check") delete intent.amount;
       }
+      // "₹8,900 a month", after being asked for the price: the item comes from the question before
+      if (intent.kind === "affordability_check" && prev?.tool === "affordability_check") intent.item ??= prev.args.item as string | undefined;
       return Response.json({ ai, kind: "intent", transcript, lang, intent });
     }
     const pick = keepSubject(prev, { tool: asked.name, args: asked.args });
