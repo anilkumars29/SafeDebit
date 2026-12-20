@@ -179,7 +179,6 @@ One input exists because of an engine rule: on the EMI day the engine uses bank 
 | User decisions: Ask on phone / Auto-accept | Whether offers wait for the phone |
 | Forecaster: Rules / AI | Switches the forecaster on both screens |
 | Send real alerts: Off / On | Enables real push and email sends |
-| Judge view ↗ | Opens `/judge` |
 | Ping phone | Realtime ping toast on the phone |
 | 12 scenario cards | Load a scenario at day 1 and clear its decisions |
 | Next moment ⏭ (hero scenario) | Jumps to the next numbered story day, then month end. Stops at a phone decision |

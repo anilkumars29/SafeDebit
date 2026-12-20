@@ -573,9 +573,9 @@ Each alert is sent **once only**. If you want to repeat a push or Gmail test, te
   - Click **▶ Play**, wait 3 seconds, then click **❚❚ Pause**.
 - **Pass:** the date moves forward one day per second, then stops.
 
-### J4. Judge view link
+### J4. Judge view address
 - **Do:**
-  - Click **Judge view ↗**.
+  - Open https://safedebit.vercel.app/judge in a new tab (the panel has no button for it).
 - **Pass:** /judge opens in a new tab.
 
 ---

@@ -274,9 +274,6 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               ))}
             </div>
           </div>
-          <a href="/judge" target="_blank" rel="noreferrer" className="rounded-full bg-navy px-4 py-1.5 text-sm font-semibold text-white hover:opacity-90">
-            Judge view ↗
-          </a>
           <button onClick={ping} disabled={status === "unconfigured" || busy === "ping"} className="rounded-full bg-mist px-4 py-1.5 text-sm font-semibold hover:bg-sky/20 disabled:opacity-40">
             Ping phone
           </button>

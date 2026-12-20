@@ -69,7 +69,7 @@ await step("Ask: mic explainer + Continue + record (fake mic) + send", `document
 await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 await send("Page.navigate", { url: `${base}/panel` });
 await sleep(7000);
-await step("Panel: Judge view link", `const a=[...document.querySelectorAll('a')].find(e=>e.textContent.includes('Judge view')); return !!a && a.getAttribute('href')==='/judge';`, `return true;`);
+await step("Panel: no Judge view link", `return ![...document.querySelectorAll('a')].some(e=>e.textContent.includes('Judge view'));`, `return true;`);
 await step("Panel: +1 day", clickText("button", "+1"), `return true;`, 1500);
 await step("Panel: −1 day", clickText("button", "−1"), `return true;`, 1500);
 await step("Panel: timeline day click", `const b=[...document.querySelectorAll('button[title]')].find(e=>e.title.startsWith('3 Dec')||e.title.startsWith('03 Dec')||e.title.includes('3 Dec')); if(!b) return 'no day'; b.click(); return true;`, `return true;`, 1500);
