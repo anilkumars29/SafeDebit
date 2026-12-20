@@ -1,9 +1,13 @@
 // Click-through of the hero demo on real pages: node scripts/herotest.mjs <baseUrl> <screenshotDir>
+// Never calls Sarvam: /api/tts is blocked in the browser. Voice checks are off unless you add --voice, which is
+// for a LOCAL server started with scripts/block-sarvam.mjs. They test the ready-made clips and the device voice.
 // Uses the shared demo state, so don't run it during a live demo. Sends no real alerts.
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
-const [base, out] = process.argv.slice(2);
+const [base, out, flag] = process.argv.slice(2);
+const VOICE = flag === "--voice";
+const tts = []; // live voice requests the phone tried to make
 const env = Object.fromEntries(readFileSync(".env.local", "utf8").split(/\r?\n/).filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1).replace(/^"|"$/g, "")]; }));
 const sb = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const ym = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 7);
@@ -19,11 +23,12 @@ async function page(url, w, h, mobile) {
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   let id = 0; const p = new Map(); const errors = [];
-  ws.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text); p.get(d.id)?.(d); });
+  ws.addEventListener("message", (m) => { const d = JSON.parse(m.data); if (d.method === "Network.requestWillBeSent" && d.params.request.url.includes("/api/tts")) tts.push(decodeURIComponent(d.params.request.url.split("text=")[1])); if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text); p.get(d.id)?.(d); });
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; p.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+  await send("Network.enable"); await send("Network.setBlockedURLs", { urls: ["*/api/tts*"], urlPatterns: [{ urlPattern: "*://*:*/api/tts*", block: true }] });
   await send("Page.enable"); await send("Runtime.enable");
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__a=[];{const P=AudioBufferSourceNode.prototype;for(const k of ["start","stop"]){const f=P[k];P[k]=function(...x){if((this.buffer?.duration??0)>2)window.__a.push(k);return f.apply(this,x)}}}` });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__a=[];{const P=AudioBufferSourceNode.prototype;for(const k of ["start","stop"]){const f=P[k];P[k]=function(...x){if((this.buffer?.duration??0)>2)window.__a.push(k);return f.apply(this,x)}}window.__s=[];const S=speechSynthesis.speak;speechSynthesis.speak=function(u){if(u.text.trim())window.__s.push(u.lang+": "+u.text);return S.call(this,u)}}` });
   await send("Page.navigate", { url });
   const js = async (e) => (await send("Runtime.evaluate", { expression: `(()=>{${e}})()`, returnByValue: true, userGesture: true })).result?.result?.value;
   const until = async (f) => { for (let i = 0; i < 75; i++) { if (await f()) return true; await sleep(200); } return false; };
@@ -56,11 +61,11 @@ try {
   await ph.shot("hero-1"); await pn.shot("hero-panel-1");
   check("1 panel waits, Next moment disabled", (await pn.has("Waiting for the phone…")) && (await pn.disabled(NEXT)));
   await ph.front(); // a background tab is not allowed to start audio
-  check("voice on", await ph.click("Turn on voice alerts"));
-  check("voice line starts", await ph.until(async () => (await ph.js("return window.__a")).includes("start")));
+  if (VOICE) check("voice on", await ph.click("Turn on voice alerts"));
+  if (VOICE) check("voice line starts", await ph.until(async () => (await ph.js("return window.__a")).includes("start")));
   check("1 tap Yes", await ph.click("Yes"));
   check("2 bridge offer", (await pn.click(NEXT)) && (await ph.has("Key Fact Statement")) && (await ph.has("₹8,549")));
-  check("2 moving on cuts the old voice line", await ph.until(async () => (await ph.js("return window.__a")).includes("stop")));
+  if (VOICE) check("2 moving on cuts the old voice line", await ph.until(async () => (await ph.js("return window.__a")).includes("stop")));
   await ph.shot("hero-2");
   check("2 tap Accept", await ph.click("Accept"));
   check("3 EMI toast", (await pn.click(NEXT)) && (await ph.has("₹4,000 from your reserve and ₹4,500 by the Postpaid bridge")));
@@ -92,6 +97,10 @@ try {
   check("9 demo PIN, then paid", (await ph.click("Pay ₹800")) && (await ph.has("Demo PIN, not your real UPI PIN")) && (await (async () => { await ph.shot("p7-pin"); return pin(); })()) && (await ph.has("₹800 paid to Vikram N")));
   check("9 panel shows it", (await pn.has("₹800 paid to Vikram N")) && (await pn.has("user · payment")) && (await ph.click("OK")));
   check("split a bill", (await say("Split ₹2,400 dinner between me, Ananya and Rohit")) && (await ph.click("keep “Rohit”")) && (await ph.click("Ask 2 people for ₹800")) && (await ph.has("Your share is ₹800")) && (await ph.click("OK")));
+  if (VOICE) { // moving on drops queued lines, so let this one (it has no clip) have its turn
+    const spoke = () => ph.until(async () => (await ph.js("return window.__s")).some((t) => /Rohit/.test(t)));
+    check("a line with no clip uses the device's voice", (await spoke()) || (await spoke()) || (await spoke()));
+  }
   check("10 goal", (await pn.click(NEXT)) && (await pn.until(async () => (await state()).sim_date === `${ym}-22`)) && (await say("I want to save ₹30,000 for a Goa trip by June")) && (await ph.has("₹5,000 a month")));
   await ph.shot("p7-goal");
   check("10 approve safe to save", (await ph.click("Set this goal")) && (await ph.click("OK")) && (await ph.has("Safe to save")) && (await (async () => { await ph.shot("p7-home"); return ph.click("Approve ₹"); })()) && (await pn.has("moved to Goa trip")));
@@ -116,7 +125,13 @@ try {
   check("restart clears decisions", (await sb.from("sim_decisions").select("id").eq("scenario_key", KEY)).data.length === 0);
   check("restart clears payments and goals, keeps category corrections", (await sb.from("user_actions").select("kind").eq("scenario_key", KEY)).data.every((r) => r.kind === "category_fix"));
   check("no browser errors", ph.errors.length + pn.errors.length === 0); console.log(...ph.errors, ...pn.errors);
-  check("no 'Voice unavailable'", !(await ph.text()).includes("Voice unavailable"));
+  check("no voice error on screen", !/voice unavailable|sarvam/i.test(await ph.text()));
+  if (VOICE) {
+    const device = await ph.js("return window.__s");
+    const clips = (await ph.js("return window.__a")).filter((x) => x === "start").length;
+    console.log("clips played:", clips, "| lines with no clip:", tts, "| spoken by the device:", device);
+    check("every scripted line has a ready-made clip", clips >= 8 && new Set(tts).size >= 1 && tts.every((t) => /Rohit/.test(t)));
+  } else check("no live voice was requested", tts.length === 0);
 } finally {
   await sb.from("sim_decisions").delete().eq("scenario_key", KEY);
   await sb.from("user_actions").delete().eq("scenario_key", KEY).neq("kind", "category_fix");

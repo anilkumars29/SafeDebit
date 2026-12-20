@@ -124,19 +124,20 @@ export default function PhoneApp() {
     if (storyDay) stopSpeaking();
   }, [storyDay]);
 
-  // spoken alerts (Sarvam), in the chosen language, each line once
+  // spoken alerts, in the chosen language, each line once
   const lines = view && voiceOn ? voiceLinesFor(view, lang) : [];
   const linesKey = lines.map((l) => `${lang}:${l.key}`).join("|");
   useEffect(() => {
     if (!linesKey) return;
+    const english = new Map(voiceLinesFor(view!, "en").map((l) => [l.key, l.text]));
     for (const l of voiceLinesFor(view!, lang)) {
       const k = `${scenarioKey}:${lang}:${l.key}`;
       if (spoken.current.has(k)) continue;
       spoken.current.add(k);
       prefetch(l.text, lang);
-      speak(l.text, lang).catch((e) => showToast({ id: k, title: "Voice unavailable", body: e instanceof Error ? e.message : String(e) }));
+      speak(l.text, lang, english.get(l.key) ?? l.text);
     }
-  }, [linesKey, view, lang, scenarioKey, showToast, replay]);
+  }, [linesKey, view, lang, scenarioKey, replay]);
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {

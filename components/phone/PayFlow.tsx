@@ -88,7 +88,7 @@ function Listen({ view, lang, voiceOn, onIntent }: { view: SimView; lang: Lang; 
       const r = await ask(p);
       if (r.kind === "intent") return onIntent(r.intent, r.transcript);
       setReply({ q: r.transcript, a: r.answer });
-      if (voiceOn) speak(r.answer, r.lang).catch(() => {});
+      if (voiceOn) speak(r.answer, r.lang, r.english);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -283,11 +283,12 @@ function ConfirmPayment({ to, vpa, amount, note, bill, rows, onAmount, ...c }: C
   // read the safety check aloud once, in the user's language
   const spoken = useRef("");
   const aloud = c.voiceOn ? checkText(check, c.lang, true).text : "";
+  const english = checkText(check, "en", true).text;
   useEffect(() => {
     if (!aloud || spoken.current === aloud) return;
     spoken.current = aloud;
-    speak(aloud, c.lang).catch(() => {});
-  }, [aloud, c.lang]);
+    speak(aloud, c.lang, english);
+  }, [aloud, english, c.lang]);
 
   const pay = async () => {
     if (check.kept > agreed || check.verdict === "impossible") {

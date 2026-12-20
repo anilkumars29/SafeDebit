@@ -93,7 +93,7 @@ export default function SettingsTab({ view, lang, scenarioKey, voiceOn, showToas
           onClick={() =>
             run("test", async () => {
               if (!voiceOn) await unlockAudio();
-              await speak(testLine(view, lang), lang);
+              await speak(testLine(view, lang), lang, testLine(view, "en"));
             })
           }
           className="mb-4 w-full rounded-xl bg-mist py-2.5 text-sm font-bold text-navy disabled:opacity-50"

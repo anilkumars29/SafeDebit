@@ -204,7 +204,7 @@ function AskSafeDebit({ friend, lang, voiceOn, onIntent }: { friend?: string; la
         onIntent(r.intent);
       } else {
         add({ role: "bot", text: r.answer, list: r.list, meta: `${r.tool}${r.source === "template" ? " · exact answer" : ""}` });
-        if (voiceOn) speak(r.answer, r.lang).catch(() => {});
+        if (voiceOn) speak(r.answer, r.lang, r.english);
       }
     } catch (e) {
       fail(e instanceof Error ? e.message : String(e));

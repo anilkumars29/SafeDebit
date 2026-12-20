@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { NextRequest } from "next/server";
 import { HELP, understand } from "@/lib/ask/understand";
 import { loadWorld } from "@/lib/server/world";
-import { stt } from "@/lib/server/sarvam";
+import { transcribe } from "@/lib/server/speech";
 import { phrase, pickTool } from "@/lib/server/groq";
 import { keepsNumbers, runTool } from "@/lib/ask/tools";
 import { isSpendingTool, keepSubject, type Turn } from "@/lib/ask/spending";
@@ -10,7 +10,7 @@ import { amountIsSaid, toIntent } from "@/lib/pay/resolve";
 import { LANGS, type Lang } from "@/lib/voice/templates";
 
 // POST /api/ask  { audio?: base64 wav, text?: string, lang: "en"|"kn"|"hi", prev?: last spending question }
-// 1. speech -> text (Sarvam)
+// 1. speech -> text (Sarvam, then Groq Whisper)
 // 2. plain code recognises common sentences; the LLM (Groq) reads the rest and picks ONE deterministic tool
 // 3. the engine computes the answer   4. the LLM phrases what it read itself, numbers checked verbatim
 // The same question on the same simulated date goes to the LLM only once. Only the LLM's words are
@@ -33,16 +33,16 @@ export async function POST(req: NextRequest) {
     let lang: Lang = LANGS.includes(body.lang as Lang) ? (body.lang as Lang) : "en";
     let transcript = (body.text ?? "").trim().slice(0, 500);
     if (!transcript && body.audio) {
-      const said = await stt(Buffer.from(body.audio, "base64"), body.mime ?? "audio/wav");
+      const said = await transcribe(Buffer.from(body.audio, "base64"), body.mime ?? "audio/wav", lang);
       transcript = said.transcript.trim();
-      if (said.lang) lang = said.lang;
+      lang = said.lang;
     }
     if (!transcript) return Response.json({ error: "I didn't catch that. Please try again." }, { status: 400 });
 
     const { view } = await loadWorld();
     const prev = asTurn(body.prev);
     const heard = await understand(transcript, view, prev, () => once(["pick", view.simDate, prev, tidy(transcript)], () => pickTool(transcript, view.simDate, prev)));
-    if (!heard.call) return Response.json({ kind: "answer", transcript, lang, tool: "help", args: {}, facts: {}, answer: HELP[lang], source: "template" });
+    if (!heard.call) return Response.json({ kind: "answer", transcript, lang, tool: "help", args: {}, facts: {}, answer: HELP[lang], english: HELP.en, source: "template" });
     const asked = heard.call;
     const intent = toIntent(asked.name, asked.args);
     if (intent) {
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
         // keep the deterministic answer
       }
     }
-    return Response.json({ kind: "answer", transcript, lang, list: result.list, tool: result.tool, args: pick.args, facts: result.facts, answer, source });
+    return Response.json({ kind: "answer", transcript, lang, list: result.list, tool: result.tool, args: pick.args, facts: result.facts, answer, english: lang === "en" ? answer : result.fallback.en, source });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

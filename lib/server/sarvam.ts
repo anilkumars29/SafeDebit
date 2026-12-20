@@ -18,6 +18,7 @@ export async function tts(text: string, lang: Lang): Promise<Buffer> {
     method: "POST",
     headers: { "api-subscription-key": KEY(), "content-type": "application/json" },
     body: JSON.stringify({ text, target_language_code: SARVAM_LANG[lang] }),
+    signal: AbortSignal.timeout(12_000),
   });
   if (!r.ok) throw new Error(`Sarvam TTS ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = (await r.json()) as { audios: string[] };
@@ -33,7 +34,7 @@ export async function stt(audio: Buffer, mime = "audio/wav"): Promise<{ transcri
   fd.append("file", new Blob([new Uint8Array(audio)], { type: mime }), mime.includes("wav") ? "q.wav" : "q.m4a");
   fd.append("model", "saarika:v2.5");
   fd.append("language_code", "unknown");
-  const r = await fetch("https://api.sarvam.ai/speech-to-text", { method: "POST", headers: { "api-subscription-key": KEY() }, body: fd });
+  const r = await fetch("https://api.sarvam.ai/speech-to-text", { method: "POST", headers: { "api-subscription-key": KEY() }, body: fd, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`Sarvam STT ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = (await r.json()) as { transcript: string; language_code?: string };
   const code = (j.language_code ?? "").slice(0, 2);

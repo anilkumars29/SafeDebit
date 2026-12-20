@@ -2,6 +2,7 @@ import "server-only";
 import { CATEGORIES } from "../ai/categorize";
 import { addDays, weekday } from "../sim/dates";
 import { PERIODS, type Turn } from "../ask/spending";
+import type { Lang } from "../voice/templates";
 import { withKeys } from "./keys";
 
 const MODEL = "openai/gpt-oss-120b";
@@ -26,6 +27,19 @@ async function chat(body: Record<string, unknown>, patient = false) {
     { waitUpTo: patient ? 6000 : 0 },
   );
   return (await r.json()) as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };
+}
+
+/** Speech to text in the given language. */
+export async function whisper(audio: Buffer, mime: string, lang: Lang): Promise<string> {
+  const r = await withKeys([process.env.GROQ_API_KEY, process.env.GROQ_API_KEY_2], (key) => {
+    const fd = new FormData();
+    fd.append("file", new Blob([new Uint8Array(audio)], { type: mime }), mime.includes("wav") ? "q.wav" : "q.m4a");
+    fd.append("model", "whisper-large-v3");
+    fd.append("language", lang);
+    fd.append("temperature", "0");
+    return fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: fd, signal: AbortSignal.timeout(10_000) });
+  });
+  return ((await r.json()) as { text: string }).text;
 }
 
 const fn = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });

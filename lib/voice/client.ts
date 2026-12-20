@@ -1,28 +1,35 @@
 "use client";
 
 import { getAudioContext } from "../audio";
+import { clipUrl } from "./clips";
+import { speakOnDevice, stopDevice } from "./device";
 import type { Lang } from "./templates";
 
 // ---------------------------------------------------------------------------
-// Speaking: fetch Sarvam audio via /api/tts (cached by text+lang at every layer)
-// and play it through the AudioContext unlocked by the "Turn on voice" tap.
+// Speaking, in this order: 1. a ready-made clip  2. Sarvam via /api/tts (cached by text+lang at
+// every layer)  3. the device's own voice. 1 and 2 play through the AudioContext unlocked by
+// the "Turn on voice" tap. Sarvam credits are limited: a line that has loaded is never requested again.
 // ---------------------------------------------------------------------------
-const decoded = new Map<string, AudioBuffer>();
+const loaded = new Map<string, Promise<AudioBuffer>>();
 let chain: Promise<void> = Promise.resolve();
 let turn = 0; // bumped by stopSpeaking: lines queued before it are dropped
 let playing: AudioBufferSourceNode | null = null;
 
-async function load(text: string, lang: Lang): Promise<AudioBuffer> {
+function load(text: string, lang: Lang): Promise<AudioBuffer> {
   const key = `${lang}|${text}`;
-  const hit = decoded.get(key);
+  const hit = loaded.get(key);
   if (hit) return hit;
-  const ac = getAudioContext();
-  if (!ac) throw new Error("Audio is not supported on this device");
-  const r = await fetch(`/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`);
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `voice failed (${r.status})`);
-  const buf = await ac.decodeAudioData(await r.arrayBuffer());
-  decoded.set(key, buf);
-  return buf;
+  const get = async (url: string) => {
+    const ac = getAudioContext();
+    if (!ac) throw new Error("Audio is not supported on this device");
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`voice failed (${r.status})`);
+    return ac.decodeAudioData(await r.arrayBuffer());
+  };
+  const audio = get(clipUrl(text, lang) ?? `/api/tts?lang=${lang}&text=${encodeURIComponent(text)}`);
+  loaded.set(key, audio);
+  audio.catch(() => loaded.delete(key)); // a failure may be tried again later
+  return audio;
 }
 
 function play(buf: AudioBuffer): Promise<void> {
@@ -40,24 +47,30 @@ function play(buf: AudioBuffer): Promise<void> {
   });
 }
 
-/** Queue a line; lines play one after another. Resolves when this line has finished. */
-export function speak(text: string, lang: Lang): Promise<void> {
+/**
+ * Queue a line; lines play one after another. Resolves when this line has finished, and never fails.
+ * `english` is the same line in English, for a device that has no voice in `lang`.
+ */
+export function speak(text: string, lang: Lang, english: string): Promise<void> {
   const mine = turn;
   const next = chain.then(async () => {
     if (mine !== turn) return;
     const ac = getAudioContext();
     if (ac?.state === "suspended") await ac.resume().catch(() => {});
-    const buf = await load(text, lang);
-    if (mine === turn) await play(buf);
+    const buf = await load(text, lang).catch(() => null);
+    if (mine !== turn) return;
+    if (buf) await play(buf);
+    else await speakOnDevice(text, lang, english, () => mine === turn);
   });
-  chain = next.catch(() => {});
-  return next;
+  chain = next.catch((e) => console.warn("[voice]", e));
+  return chain;
 }
 
 /** Stop the current line and drop everything queued so far. */
 export function stopSpeaking() {
   turn++;
   playing?.stop();
+  stopDevice();
 }
 
 /** Start downloading audio early so it plays instantly later. */

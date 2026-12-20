@@ -1,5 +1,7 @@
 "use client";
 
+import { unlockDevice } from "./voice/device";
+
 /**
  * iPhone blocks audio until the user taps once. unlockAudio() must be called
  * from a tap handler: it plays a tiny silent clip and resumes a shared
@@ -43,6 +45,7 @@ export function getAudioContext(): AudioContext | null {
 }
 
 export async function unlockAudio(): Promise<boolean> {
+  unlockDevice();
   try {
     const ac = getAudioContext();
     if (ac) {

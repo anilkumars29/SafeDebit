@@ -36,7 +36,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Static assets: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/voice/")) {
     event.respondWith(
       caches.match(req).then(
         (hit) =>

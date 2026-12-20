@@ -8,7 +8,7 @@ import type { Lang } from "@/lib/voice/templates";
 import { Icon, Sheet, setPref, usePref } from "./ui";
 
 export type AskReply =
-  | { kind: "answer"; transcript: string; lang: Lang; tool: string; answer: string; source: "llm" | "template"; list?: { date: string; name: string; amount: number }[] }
+  | { kind: "answer"; transcript: string; lang: Lang; tool: string; answer: string; /** the same answer in English, for a phone with no voice in this language */ english: string; source: "llm" | "template"; list?: { date: string; name: string; amount: number }[] }
   | { kind: "intent"; transcript: string; lang: Lang; intent: Intent };
 
 /** One conversation with /api/ask. Remembers the last spending question, so follow-ups keep their subject. */

@@ -8,7 +8,7 @@ Amounts are for **December 2026**. The story works in other months too, but some
 
 1. Laptop: click the last card, **12. Priya: the full story**. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**.
 2. iPhone: open the app. Settings → language **ಕನ್ನಡ**, then turn voice alerts on. Volume up, silent mode off.
-3. Run the whole story once. This also loads the voice audio, so it plays without a wait later.
+3. Run the whole story once. This also loads the voice audio, so it plays without a wait later. The story's voice is saved in the app for **December 2026** and uses no Sarvam credits. In any other month most lines need Sarvam live.
 4. Open **/judge** in a second browser tab.
 5. Click **↺ Restart story**. The phone starts speaking the day 1 lines at once, so do this just before you begin.
 
@@ -95,7 +95,7 @@ Use these if you have time left, or if a judge asks "what else can it do?". They
 - **Judges see:** ₹5,000 a month, then "Safe to save". The panel shows ₹1,250 moved to Goa trip, and the reserve stays at ₹9,525.
 - **Say:** "Savings only ever come from money that is safe after her dues. If a month goes badly, the plan works itself out again."
 
-**If the AI is busy:** nothing changes. The sentences in this script are understood by plain code, so they don't use the Groq limit. Speaking still needs the internet (Sarvam turns speech into text); if it fails, type the sentence or tap an example button.
+**If the AI is busy:** nothing changes. The sentences in this script are understood by plain code, so they don't use the Groq limit. The mic still needs the internet: Sarvam turns speech into text, and Groq Whisper takes over if Sarvam fails. If both fail, type the sentence or tap an example button.
 
 ## If something goes wrong
 
