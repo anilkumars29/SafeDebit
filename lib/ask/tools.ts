@@ -78,6 +78,16 @@ export function nextDues(view: SimView, count = 3): ToolResult {
 
 export function willDuePass(view: SimView, query?: string): ToolResult {
   const q = (query ?? "").toLowerCase();
+  // asked about an EMI or SIP that isn't coming up: say so, never answer about another due
+  if ((q === "emi" || q === "sip") && !view.upcoming.some((u) => u.mandate.type.toLowerCase() === q)) {
+    const what = q.toUpperCase();
+    return {
+      tool: "willDuePass",
+      facts: { found: "no", due: what, within: "30 days" },
+      mustInclude: [],
+      fallback: { en: `You have no ${what} due in the next 30 days.`, hi: `अगले 30 दिनों में आपकी कोई ${what} नहीं है।`, kn: `ಮುಂದಿನ 30 ದಿನಗಳಲ್ಲಿ ನಿಮಗೆ ಯಾವುದೇ ${what} ಇಲ್ಲ.` },
+    };
+  }
   const due =
     view.upcoming.find((u) => q && (u.mandate.payee.toLowerCase().includes(q) || u.mandate.type.toLowerCase() === q || typeName(u).toLowerCase().includes(q))) ??
     view.upcoming.find((u) => u.mandate.type === "EMI") ??

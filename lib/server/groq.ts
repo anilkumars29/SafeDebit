@@ -2,32 +2,29 @@ import "server-only";
 import { CATEGORIES } from "../ai/categorize";
 import { addDays, weekday } from "../sim/dates";
 import { PERIODS, type Turn } from "../ask/spending";
+import { withKeys } from "./keys";
 
 const MODEL = "openai/gpt-oss-120b";
 
 type Msg = { role: "system" | "user" | "assistant" | "tool"; content: string; tool_call_id?: string; tool_calls?: unknown[] };
 
-/** `patient`: wait out a short rate limit. Phrasing is not patient, because an exact answer is already there. */
+/**
+ * GROQ_API_KEY first, then GROQ_API_KEY_2 if it is set. Groq counts its limits per organisation,
+ * so a second key only helps if it belongs to another one.
+ * `patient`: wait out a short limit. Phrasing is not patient, because an exact answer is already there.
+ */
 async function chat(body: Record<string, unknown>, patient = false) {
-  const key = process.env.GROQ_API_KEY;
-  if (!key) throw new Error("GROQ_API_KEY is not set");
-  const call = () =>
-    fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: MODEL, temperature: 0, ...body }),
-    });
-  let r = await call();
-  if (r.status === 429 && patient) {
-    // the per-minute limit usually frees up in a few seconds: wait once, then try again
-    const wait = Number(r.headers.get("retry-after") ?? 5);
-    if (wait <= 20) {
-      await new Promise((ok) => setTimeout(ok, wait * 1000 + 200));
-      r = await call();
-    }
-  }
-  if (r.status === 429) throw new Error("SafeDebit is getting a lot of questions. Please try again in a minute.");
-  if (!r.ok) throw new Error(`Groq ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const r = await withKeys(
+    [process.env.GROQ_API_KEY, process.env.GROQ_API_KEY_2],
+    (key) =>
+      fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({ model: MODEL, temperature: 0, ...body }),
+        signal: AbortSignal.timeout(8000),
+      }),
+    { waitUpTo: patient ? 6000 : 0 },
+  );
   return (await r.json()) as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };
 }
 

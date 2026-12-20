@@ -743,7 +743,7 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 
 ## Group N. Insights, voice payments and goals
 
-**Start:** card **12. Priya: the full story**, **SafeDebit ON**, **AI**, **Send real alerts: Off**. Set **Auto-accept** for this group, then click day **21** on the timeline. Amounts are for December 2026. Leave a few seconds between questions: the free AI plan allows about 5 a minute.
+**Start:** card **12. Priya: the full story**, **SafeDebit ON**, **AI**, **Send real alerts: Off**. Set **Auto-accept** for this group, then click day **21** on the timeline. Amounts are for December 2026. The questions below are understood without the online AI, so you can ask them as fast as you like.
 
 ### N1. Insights
 1. Phone → **SafeDebit** tab, look at **Insights**.
@@ -793,6 +793,11 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 ### N9. The plan changes after a bad month
 1. Click **↺ Restart story**, then day **9**. Make the same goal and approve the top-up.
 2. Click day **15**. **Pass:** the goal says "Spending ran ahead this month, so the plan was worked out again", with a new monthly amount.
+
+### N11. No rate limit
+1. In **Ask SafeDebit**, tap the suggestion buttons and type 10 questions from N2, one after another, as fast as you can.
+2. **Pass:** every one is answered within a second or two. No error appears.
+3. Type something unusual, like `is my money situation looking okay`. **Pass:** you get an answer, or a hint with examples. Never an error.
 
 ### N10. Replay
 1. Click day **1**, then day **22** again. **Pass:** the same goal, the same amounts.

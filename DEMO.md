@@ -95,7 +95,7 @@ Use these if you have time left, or if a judge asks "what else can it do?". They
 - **Judges see:** ₹5,000 a month, then "Safe to save". The panel shows ₹1,250 moved to Goa trip, and the reserve stays at ₹9,525.
 - **Say:** "Savings only ever come from money that is safe after her dues. If a month goes badly, the plan works itself out again."
 
-**If the AI is slow or busy:** tap one of the example buttons, or skip to the next moment. These two need the internet; moments 1 to 8 don't use the language model.
+**If the AI is busy:** nothing changes. The sentences in this script are understood by plain code, so they don't use the Groq limit. Speaking still needs the internet (Sarvam turns speech into text); if it fails, type the sentence or tap an example button.
 
 ## If something goes wrong
 

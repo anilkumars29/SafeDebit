@@ -129,7 +129,7 @@ Run `supabase/phase7.sql` once (table `user_actions`). The language model only t
 - **Spending questions** (`lib/ask/spending.ts`): `spendByCategory`, `compareSpending`, `topMerchants`, `transactionsFor`, `showPayments`. `keepSubject` fills in what a follow-up leaves out. An answer with any number the engine did not produce is replaced by the exact template.
 - **Payments** (`lib/pay/resolve.ts`, `components/phone/PayFlow.tsx`): only people and companies already in the history can be paid; a near match is always asked about; an amount not in the user's own words is dropped and asked for. Using kept money needs a second confirmation, and the engine refuses more than was agreed (`allowKept`). The PIN is a demo PIN shown on screen; it is never sent or stored.
 - **Goals** (`lib/goals/plan.ts`): a wallet bucket. "Safe to save" is at most half of what is safe to spend, once per income cycle, only when the reserve is full.
-- Groq's free tier allows 8,000 tokens a minute, about 5 questions. The route waits once for a short limit, then says it is busy.
+- **Never stuck on a rate limit** (`lib/ask/understand.ts`): Groq's free tier allows 8,000 tokens a minute, about 5 questions. So common sentences in English, Hindi and Kannada are understood by plain code first (`lib/ask/parse.ts`) and never reach Groq. Only other wording does. Those replies are cached per question and simulated date. `GROQ_API_KEY_2` (optional, same places as the first key) takes over when the first key is busy. If both are busy, the phone shows an example of what to ask, not an error. Patterns must match the whole sentence, so "Don't send…" or "…tomorrow" is never guessed.
 
 ## Hero demo scenario
 
