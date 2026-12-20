@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabase, isSupabaseConfigured } from "./client";
+import { toActions, type UserAction } from "../actions/types";
 import type { ConnectionStatus, SimDecision, SimEvent, SimState } from "./types";
 
 const STATE_ID = 1;
@@ -151,6 +152,55 @@ export function useDecisions(scenarioKey: string | null) {
     for (const r of rows) if (r.scenario_key === scenarioKey) out[r.decision_type] = r.value;
     return out;
   }, [rows, scenarioKey]);
+}
+
+type ActionRow = Parameters<typeof toActions>[0][number] & { scenario_key: string };
+const ACTIONS_CHANGED = "sd-actions";
+
+/** Save something the user did. The key is made once per confirmation, so a double tap saves it once. */
+export async function recordAction(scenarioKey: string, a: UserAction) {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Supabase is not configured");
+  const { error } = await sb.from("user_actions").insert({ action_key: a.key, scenario_key: scenarioKey, sim_date: a.date, kind: a.kind, payload: a.payload });
+  if (error && error.code !== "23505") throw new Error(/relation|does not exist|schema cache/i.test(error.message) ? "Run supabase/phase7.sql in the Supabase SQL editor first." : error.message);
+  window.dispatchEvent(new Event(ACTIONS_CHANGED)); // don't wait for Realtime on this device
+}
+
+/** Forget payments, splits and goals for a replay. Category corrections stay: they are the user's own preferences. */
+export async function clearActions(scenarioKey: string) {
+  const sb = getSupabase();
+  if (!sb) return;
+  const { error } = await sb.from("user_actions").delete().eq("scenario_key", scenarioKey).neq("kind", "category_fix");
+  if (error && !/relation|does not exist|schema cache/i.test(error.message)) throw error;
+}
+
+/** Everything the user did in a scenario, in replay order, kept live via Realtime. */
+export function useActions(scenarioKey: string | null): UserAction[] {
+  const [rows, setRows] = useState<ActionRow[]>([]);
+  useEffect(() => {
+    const sb = getSupabase();
+    if (!sb || !scenarioKey) return;
+    let cancelled = false;
+    const load = async () => {
+      const { data } = await sb.from("user_actions").select("*").eq("scenario_key", scenarioKey);
+      if (!cancelled && data) setRows(data as ActionRow[]);
+    };
+    load();
+    const channel = sb
+      .channel(`actions:${scenarioKey}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "user_actions" }, () => load())
+      .subscribe();
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(ACTIONS_CHANGED, load);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(ACTIONS_CHANGED, load);
+      sb.removeChannel(channel);
+    };
+  }, [scenarioKey]);
+  return useMemo(() => toActions(rows.filter((r) => r.scenario_key === scenarioKey)), [rows, scenarioKey]);
 }
 
 export async function emitEvent(type: string, payload: Record<string, unknown> = {}) {

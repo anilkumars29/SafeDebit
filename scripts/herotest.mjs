@@ -34,10 +34,14 @@ async function page(url, w, h, mobile) {
     gone: (s) => until(async () => !(await text()).toLowerCase().includes(s.toLowerCase())),
     shot: async (n) => writeFileSync(`${out}/${n}.png`, Buffer.from((await send("Page.captureScreenshot", {})).result.data, "base64")),
     click: (s) => until(() => js(`const el=[...document.querySelectorAll("button")].find(e=>e.textContent.trim().includes(${JSON.stringify(s)})&&!e.disabled); if(!el) return false; el.click(); return true;`)),
+    // React inputs need the native setter
+    type: (ph, v) => until(() => js(`const el=[...document.querySelectorAll("input")].filter(e=>e.placeholder.includes(${JSON.stringify(ph)})).at(-1); if(!el) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(el,${JSON.stringify(v)}); el.dispatchEvent(new Event("input",{bubbles:true})); return true;`)),
+    submit: () => until(() => js(`const el=[...document.querySelectorAll("button[aria-label=Send]")].at(-1); if(!el||el.disabled) return false; el.click(); return true;`)),
     disabled: (s) => js(`return [...document.querySelectorAll("button")].find(e=>e.textContent.includes(${JSON.stringify(s)}))?.disabled`),
   };
 }
 let fails = 0;
+const started = new Date().toISOString();
 const check = (n, v) => { if (!v) fails++; console.log(v ? "PASS" : "FAIL", n); };
 const NEXT = "Next moment";
 try {
@@ -47,7 +51,7 @@ try {
   check("pages load", (await ph.has("Priya")) && (await pn.has("12. Priya")));
   check("restart: day 1", (await pn.click("Restart story")) && (await pn.until(async () => (await state()).sim_date === `${ym}-01`)));
   check("restart clears the sent-alert log", await pn.until(async () => (await sb.from("alert_log").select("id").like("alert_key", `${KEY}|%`)).data.length === 0));
-  check("badges 1-8 (8 twice)", (await pn.until(async () => (await pn.js(`return [...document.querySelectorAll("button[title] > span.rounded-full[title]")].map(e=>e.textContent+":"+e.parentElement.firstChild.textContent).join()`)) === "1:1,2:2,3:5,4:6,5:7,6:9,7:14,8:15,8:20")));
+  check("badges 1-10 (8 twice)", (await pn.until(async () => (await pn.js(`return [...document.querySelectorAll("button[title] > span.rounded-full[title]")].map(e=>e.textContent+":"+e.parentElement.firstChild.textContent).join()`)) === "1:1,2:2,3:5,4:6,5:7,6:9,7:14,8:15,8:20,9:21,10:22")));
   check("1 phone asks about rent", await ph.has("Is this your rent?"));
   await ph.shot("hero-1"); await pn.shot("hero-panel-1");
   check("1 panel waits, Next moment disabled", (await pn.has("Waiting for the phone…")) && (await pn.disabled(NEXT)));
@@ -74,6 +78,30 @@ try {
   await ph.shot("hero-7");
   check("8 SIP toast", (await pn.click(NEXT)) && (await ph.has("₹3,000 SIP")));
   check("8 insurance toast", (await pn.click(NEXT)) && (await ph.has("₹2,400 insurance premium")));
+  // 9 and 10: the optional moments, through the real language model
+  const say = async (t) => (await ph.click("Pay by voice")) && (await ph.type("Or type it", t)) && (await ph.submit());
+  const pin = async () => { for (const k of "1234") if (!(await ph.js(`const el=document.querySelector('button[aria-label="${k}"]'); el?.click(); return !!el`))) return false; else await sleep(120); return true; };
+  check("9 the panel says what to say", (await pn.click(NEXT)) && (await pn.has("Send ₹800 to Vikram for dinner")) && (await pn.until(async () => (await state()).sim_date === `${ym}-21`)));
+  check("9 a big payment warns", (await say("Send ₹6,500 to Vikram")) && (await ph.has("kept for your EMI on 5 January")));
+  await ph.shot("p7-warn");
+  check("9 and needs a second confirmation", (await ph.click("Pay ₹6,500 anyway")) && (await ph.has("Use money you kept aside?")));
+  await ph.shot("p7-second");
+  check("9 nothing was paid", (await sb.from("user_actions").select("id").eq("scenario_key", KEY).neq("kind", "category_fix")).data.length === 0 && (await ph.js(`document.querySelector("[aria-label=Close]").click(); return true`)));
+  check("9 ₹800 is safe", (await say("Send ₹800 to Vikram for dinner")) && (await ph.has("This is safe")) && (await ph.has("vikram.n@")));
+  await ph.shot("p7-confirm");
+  check("9 demo PIN, then paid", (await ph.click("Pay ₹800")) && (await ph.has("Demo PIN, not your real UPI PIN")) && (await (async () => { await ph.shot("p7-pin"); return pin(); })()) && (await ph.has("₹800 paid to Vikram N")));
+  check("9 panel shows it", (await pn.has("₹800 paid to Vikram N")) && (await pn.has("user · payment")) && (await ph.click("OK")));
+  check("split a bill", (await say("Split ₹2,400 dinner between me, Ananya and Rohit")) && (await ph.click("keep “Rohit”")) && (await ph.click("Ask 2 people for ₹800")) && (await ph.has("Your share is ₹800")) && (await ph.click("OK")));
+  check("10 goal", (await pn.click(NEXT)) && (await pn.until(async () => (await state()).sim_date === `${ym}-22`)) && (await say("I want to save ₹30,000 for a Goa trip by June")) && (await ph.has("₹5,000 a month")));
+  await ph.shot("p7-goal");
+  check("10 approve safe to save", (await ph.click("Set this goal")) && (await ph.click("OK")) && (await ph.has("Safe to save")) && (await (async () => { await ph.shot("p7-home"); return ph.click("Approve ₹"); })()) && (await pn.has("moved to Goa trip")));
+  await pn.shot("hero-panel-10");
+  check("insights and goal on the SafeDebit tab", (await ph.js(`[...document.querySelectorAll("nav button")][1].click(); return true`)) && (await ph.has("Safe to spend until payday")) && (await ph.has("of ₹30,000")));
+  await ph.shot("p7-insights");
+  await ph.js(`[...document.querySelectorAll("h2")].find(e=>e.textContent==="Goals").scrollIntoView(); return true`); await ph.shot("p7-goals");
+  check("history: pending requests", (await ph.js(`[...document.querySelectorAll("nav button")][2].click(); return true`)) && (await ph.has("Money you asked for")) && (await ph.has("Pending")));
+  await ph.shot("p7-history");
+  check("history: change a category", (await ph.click("Toit Brewpub")) && (await ph.has("Pick the right category")) && (await ph.js(`[...document.querySelectorAll("button[aria-pressed]")].find(e=>e.textContent==="Entertainment").click(); return true`)) && (await ph.gone("Pick the right category")) && (await ph.until(async () => /Toit Brewpub\s+Entertainment/.test(await ph.text()))));
   check("month end ON", (await pn.click(NEXT)) && (await pn.has("0 AutoPays failed, 0 rent transfers failed, ₹0 in bounce charges, 1 of 1 bridge repaid on time")));
   check("Next moment disabled at the end", await pn.until(() => pn.disabled(NEXT)));
   await pn.shot("hero-panel-on");
@@ -86,10 +114,13 @@ try {
   const after = await state();
   check("restart keeps the switches", ["safedebit_on", "decision_mode", "forecaster", "real_alerts"].every((k) => before[k] === after[k]));
   check("restart clears decisions", (await sb.from("sim_decisions").select("id").eq("scenario_key", KEY)).data.length === 0);
+  check("restart clears payments and goals, keeps category corrections", (await sb.from("user_actions").select("kind").eq("scenario_key", KEY)).data.every((r) => r.kind === "category_fix"));
   check("no browser errors", ph.errors.length + pn.errors.length === 0); console.log(...ph.errors, ...pn.errors);
   check("no 'Voice unavailable'", !(await ph.text()).includes("Voice unavailable"));
 } finally {
   await sb.from("sim_decisions").delete().eq("scenario_key", KEY);
+  await sb.from("user_actions").delete().eq("scenario_key", KEY).neq("kind", "category_fix");
+  await sb.from("user_actions").delete().eq("scenario_key", KEY).eq("kind", "category_fix").gte("created_at", started); // only the one this test made
   await sb.from("alert_log").delete().like("alert_key", `${KEY}|%`);
   await sb.from("sim_state").update({ scenario_id: KEY, sim_date: `${ym}-01`, safedebit_on: true, decision_mode: "ask", forecaster: "ai", real_alerts: false }).eq("id", 1);
   const s = await state();

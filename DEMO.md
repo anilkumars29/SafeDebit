@@ -67,7 +67,7 @@ Amounts are for **December 2026**. The story works in other months too, but some
 - **Say:** "She overspent, and her SIP and insurance still went through."
 
 ### 2:20 · Month end · OFF vs ON
-- **Click:** **Next moment ⏭** (31 December). Then **SafeDebit OFF**. Pause. Then **SafeDebit ON**.
+- **Click:** day **31** on the timeline (not Next moment: that goes to the two optional moments below). Then **SafeDebit OFF**. Pause. Then **SafeDebit ON**.
 - **Judges see:** ON: 0 AutoPays failed, 0 rent transfers failed, ₹0 charges, bridge repaid. OFF: 3 AutoPays failed, 1 rent transfer failed, ₹2,000 in bounce charges, and red days across the timeline.
 - **Judges hear:** nothing new.
 - **Say:** "Same Priya, same month, without SafeDebit: three bounced AutoPays, a failed rent and ₹2,000 in charges; with it, zero."
@@ -78,6 +78,24 @@ Amounts are for **December 2026**. The story works in other months too, but some
 - **Say:** "Across 200 simulated users, first-attempt failures fall from 9% to 0.3%; a 45-day pilot would prove it with real ones."
 
 ### 3:00 · Stop
+
+## Optional extras (about 60 seconds, skip freely)
+
+Use these if you have time left, or if a judge asks "what else can it do?". They change nothing in moments 1 to 8. Set **SafeDebit ON**, then click badge **9** on the timeline.
+
+### Moment 9 · Day 21 · Pay a friend by voice
+- **Do:** on the phone, **Home → Pay by voice**, tap the mic and say "Send ₹800 to Vikram for dinner". Tap the mic again. Check the details, tap **Pay ₹800**, and enter the demo PIN **1234**.
+- **Judges see:** Vikram N and his UPI ID, ₹800 from the bank, and "This is safe. It doesn't touch the money kept for your dues."
+- **Judges hear:** the same in Kannada, then the confirmation after paying.
+- **Say:** "The AI only understands the words. The engine checks the money, and she confirms it. Nothing is ever paid by the AI."
+- **Stronger version:** say "Send ₹6,500 to Vikram" first. It warns that this would use ₹1,187 kept for the EMI on 5 January, and offers the safe ₹3,313 instead. Close the sheet.
+
+### Moment 10 · Day 22 · A savings goal, dues first
+- **Do:** **Next moment ⏭**. On the phone, **Pay by voice**, say "I want to save ₹30,000 for a Goa trip by June", tap **Set this goal**, then **OK**. On Home, tap **Approve ₹1,250** (₹1,650 if you skipped moment 9).
+- **Judges see:** ₹5,000 a month, then "Safe to save". The panel shows ₹1,250 moved to Goa trip, and the reserve stays at ₹9,525.
+- **Say:** "Savings only ever come from money that is safe after her dues. If a month goes badly, the plan works itself out again."
+
+**If the AI is slow or busy:** tap one of the example buttons, or skip to the next moment. These two need the internet; moments 1 to 8 don't use the language model.
 
 ## If something goes wrong
 

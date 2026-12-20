@@ -5,8 +5,9 @@
 import { RESERVE } from "../engine/config";
 import type { SimView, UpcomingDue } from "../sim";
 import { num, type Lang } from "../voice/templates";
+import { compareSpending, recentPayments, spendByCategory, topMerchants, transactionsFor } from "./spending";
 
-export type ToolName = "canISpend" | "nextDues" | "willDuePass" | "reserveStatus";
+export type ToolName = "canISpend" | "nextDues" | "willDuePass" | "reserveStatus" | "spendByCategory" | "compareSpending" | "topMerchants" | "transactionsFor" | "showPayments";
 
 export type ToolResult = {
   tool: ToolName;
@@ -16,6 +17,8 @@ export type ToolResult = {
   mustInclude: string[];
   /** deterministic answer used if the LLM is unavailable or changes a number */
   fallback: Record<Lang, string>;
+  /** rows to show under the answer */
+  list?: { date: string; name: string; amount: number }[];
 };
 
 const dateStr = (iso: string) => {
@@ -151,6 +154,16 @@ export function runTool(view: SimView, name: string, args: Record<string, unknow
     }
     case "nextDues":
       return nextDues(view);
+    case "spendByCategory":
+      return spendByCategory(view, args.category, args.period);
+    case "compareSpending":
+      return compareSpending(view, args.category, args.periodA, args.periodB);
+    case "topMerchants":
+      return topMerchants(view, args.period);
+    case "showPayments":
+      return recentPayments(view);
+    case "transactionsFor":
+      return transactionsFor(view, args.query, args.period);
     case "willDuePass":
       return willDuePass(view, typeof args.due === "string" ? args.due : undefined);
     default:
@@ -158,9 +171,15 @@ export function runTool(view: SimView, name: string, args: Record<string, unknow
   }
 }
 
-/** Every required number must appear verbatim in the phrased answer. */
+const numbersIn = (s: string) => (s.replace(/[०-९೦-೯]/g, (c) => String((c.charCodeAt(0) % 16) - 6)).match(/\d[\d,]*/g) ?? []).map((x) => x.replace(/,$/, ""));
+
+/**
+ * The phrased answer may be shown only if every required number is in it verbatim AND it
+ * contains no number the engine did not produce.
+ */
 export function keepsNumbers(answer: string, r: ToolResult): boolean {
   // whole numbers only: "0" must not match inside "3,000"
-  const found = new Set((answer.match(/\d[\d,]*/g) ?? []).map((x) => x.replace(/,$/, "")));
-  return r.mustInclude.every((n) => found.has(n));
+  const found = new Set(numbersIn(answer));
+  const known = new Set([...Object.values(r.facts), ...Object.values(r.fallback)].flatMap(numbersIn));
+  return r.mustInclude.every((n) => found.has(n)) && [...found].every((n) => known.has(n));
 }

@@ -3,14 +3,24 @@ import { loadWorld } from "@/lib/server/world";
 import { stt } from "@/lib/server/sarvam";
 import { phrase, pickTool } from "@/lib/server/groq";
 import { keepsNumbers, runTool } from "@/lib/ask/tools";
+import { isSpendingTool, keepSubject, type Turn } from "@/lib/ask/spending";
+import { amountIsSaid, toIntent } from "@/lib/pay/resolve";
 import { LANGS, type Lang } from "@/lib/voice/templates";
 
-// POST /api/ask  { audio?: base64 wav, text?: string, lang: "en"|"kn"|"hi" }
+// POST /api/ask  { audio?: base64 wav, text?: string, lang: "en"|"kn"|"hi", prev?: last spending question }
 // 1. speech -> text (Sarvam)   2. LLM picks ONE deterministic tool (Groq)
 // 3. the engine computes the answer   4. LLM phrases it, numbers checked verbatim
+// Requests to pay, split or save come back as an "intent": only what was said, nothing is done here.
+// The phone matches names, checks safety in code and always asks the user to confirm.
+const asTurn = (p: unknown): Turn | null => {
+  const t = p as Turn | null;
+  if (!t || typeof t.tool !== "string" || !isSpendingTool(t.tool) || !t.args || typeof t.args !== "object") return null;
+  return { tool: t.tool, args: Object.fromEntries(Object.entries(t.args).flatMap(([k, v]) => (typeof v === "string" ? [[k.slice(0, 20), v.slice(0, 60)]] : []))) };
+};
+
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { audio?: string; mime?: string; text?: string; lang?: Lang };
+    const body = (await req.json()) as { audio?: string; mime?: string; text?: string; lang?: Lang; prev?: unknown };
     let lang: Lang = LANGS.includes(body.lang as Lang) ? (body.lang as Lang) : "en";
     let transcript = (body.text ?? "").trim().slice(0, 500);
     if (!transcript && body.audio) {
@@ -21,8 +31,21 @@ export async function POST(req: NextRequest) {
     if (!transcript) return Response.json({ error: "I didn't catch that. Please try again." }, { status: 400 });
 
     const { view } = await loadWorld();
-    const pick = await pickTool(transcript, view.simDate);
-    const result = runTool(view, pick.name, pick.args);
+    const prev = asTurn(body.prev);
+    const asked = await pickTool(transcript, view.simDate, prev);
+    const intent = toIntent(asked.name, asked.args);
+    if (intent) {
+      // an amount the user did not literally say is dropped, and the phone asks for it
+      const amount = intent.kind === "send" ? intent.amount : intent.kind === "split" ? intent.total : intent.kind === "goal" ? intent.target : undefined;
+      if (!amountIsSaid(amount, transcript)) {
+        if (intent.kind === "send") delete intent.amount;
+        else if (intent.kind === "split") delete intent.total;
+        else if (intent.kind === "goal") delete intent.target;
+      }
+      return Response.json({ kind: "intent", transcript, lang, intent });
+    }
+    const pick = keepSubject(prev, { tool: asked.name, args: asked.args });
+    const result = runTool(view, pick.tool, pick.args);
     let answer = result.fallback[lang];
     let source: "llm" | "template" = "template";
     try {
@@ -34,7 +57,7 @@ export async function POST(req: NextRequest) {
     } catch {
       // keep the deterministic answer
     }
-    return Response.json({ transcript, lang, tool: result.tool, args: pick.args, facts: result.facts, answer, source });
+    return Response.json({ kind: "answer", transcript, lang, list: result.list, tool: result.tool, args: pick.args, facts: result.facts, answer, source });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

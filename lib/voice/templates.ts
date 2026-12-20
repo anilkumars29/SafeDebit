@@ -7,6 +7,8 @@
 import type { Offer, SdEvent, SimView } from "../sim";
 import type { Mandate } from "../sim/types";
 import type { PaceFacts } from "../ai/spendingPace";
+import type { Category } from "../ai/categorize";
+import { actionText } from "./phase7";
 
 export type Lang = "en" | "kn" | "hi";
 export const LANGS: Lang[] = ["en", "kn", "hi"];
@@ -21,20 +23,27 @@ const MONTHS: Record<Lang, string[]> = {
   hi: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
   kn: ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"],
 };
+/** Month name of a "YYYY-MM" month */
+export const monthName = (lang: Lang, ym: string) => MONTHS[lang][Number(ym.slice(5, 7)) - 1];
 export function spokenDate(iso: string, lang: Lang) {
   const [, m, d] = iso.split("-").map(Number);
   return `${d} ${MONTHS[lang][m - 1]}`;
 }
 
-const TYPE: Record<Lang, Record<string, string>> = {
+export const TYPE: Record<Lang, Record<string, string>> = {
   en: { EMI: "EMI", insurance: "insurance premium", utility: "bill", SIP: "SIP", subscription: "subscription" },
   hi: { EMI: "EMI", insurance: "बीमा प्रीमियम", utility: "बिल", SIP: "SIP", subscription: "सब्सक्रिप्शन" },
   kn: { EMI: "EMI", insurance: "ವಿಮೆ ಪ್ರೀಮಿಯಂ", utility: "ಬಿಲ್", SIP: "SIP", subscription: "ಚಂದಾದಾರಿಕೆ" },
 };
-const KIND: Record<Lang, Record<string, string>> = {
+export const KIND: Record<Lang, Record<string, string>> = {
   en: { rent: "rent", house_help: "house help", family_support: "money sent home", other: "regular payment" },
   hi: { rent: "किराया", house_help: "घरेलू सहायक का वेतन", family_support: "घर भेजा जाने वाला पैसा", other: "नियमित भुगतान" },
   kn: { rent: "ಬಾಡಿಗೆ", house_help: "ಮನೆಕೆಲಸದವರ ಸಂಬಳ", family_support: "ಮನೆಗೆ ಕಳುಹಿಸುವ ಹಣ", other: "ನಿಯಮಿತ ಪಾವತಿ" },
+};
+export const CATEGORY_NAME: Record<Lang, Record<Category, string>> = {
+  en: Object.fromEntries(["Food and dining", "Groceries", "Shopping", "Travel and transport", "Entertainment", "Health", "Utilities", "Education", "Housing (rent)", "EMIs and loans", "Investments (SIP)", "Insurance", "Personal transfers", "Income", "Other"].map((c) => [c, c])) as Record<Category, string>,
+  hi: { "Food and dining": "खाना-पीना", Groceries: "किराना", Shopping: "शॉपिंग", "Travel and transport": "यात्रा", Entertainment: "मनोरंजन", Health: "स्वास्थ्य", Utilities: "बिल", Education: "पढ़ाई", "Housing (rent)": "किराया", "EMIs and loans": "EMI और लोन", "Investments (SIP)": "निवेश", Insurance: "बीमा", "Personal transfers": "लोगों को भेजा पैसा", Income: "आय", Other: "अन्य" },
+  kn: { "Food and dining": "ಊಟ-ತಿಂಡಿ", Groceries: "ದಿನಸಿ", Shopping: "ಶಾಪಿಂಗ್", "Travel and transport": "ಪ್ರಯಾಣ", Entertainment: "ಮನರಂಜನೆ", Health: "ಆರೋಗ್ಯ", Utilities: "ಬಿಲ್‌ಗಳು", Education: "ಶಿಕ್ಷಣ", "Housing (rent)": "ಬಾಡಿಗೆ", "EMIs and loans": "EMI ಮತ್ತು ಸಾಲ", "Investments (SIP)": "ಹೂಡಿಕೆ", Insurance: "ವಿಮೆ", "Personal transfers": "ಜನರಿಗೆ ಕಳುಹಿಸಿದ ಹಣ", Income: "ಆದಾಯ", Other: "ಇತರೆ" },
 };
 const VERDICT: Record<Lang, Record<string, string>> = {
   en: { safe: "safe for you", stretch: "a stretch", unsafe: "not safe" },
@@ -118,7 +127,7 @@ export function fill(template: string, vars: Record<string, string | number>): s
   });
 }
 
-const RUPEES: Record<Lang, string> = { en: "rupees", hi: "रुपये", kn: "ರೂಪಾಯಿ" };
+export const RUPEES: Record<Lang, string> = { en: "rupees", hi: "रुपये", kn: "ರೂಪಾಯಿ" };
 const AND: Record<Lang, string> = { en: "and", hi: "और", kn: "ಮತ್ತು" };
 
 /** The spending heads-up. `spoken` says "18,000 rupees"; on screen it is "₹18,000". */
@@ -143,7 +152,7 @@ export function paceText(f: PaceFacts, lang: Lang, spoken: boolean): { text: str
 
 const lenderName = (l: string) => l.replace(/\s*\(simulated\)/, "").replace("·", "");
 
-export type VoiceLine = { key: string; event: SdEvent["type"]; text: string; numbers: string[] };
+export type VoiceLine = { key: string; event: SdEvent["type"] | "user_payment" | "user_split" | "user_goal"; text: string; numbers: string[] };
 
 /**
  * Lines to speak for the current sim date, in `lang`. Only these events speak:
@@ -152,10 +161,10 @@ export type VoiceLine = { key: string; event: SdEvent["type"]; text: string; num
  */
 export function voiceLinesFor(view: SimView, lang: Lang): VoiceLine[] {
   const sd = view.safedebit;
-  if (!sd?.active) return [];
+  const out: VoiceLine[] = actionLines(view, lang);
+  if (!sd?.active) return out;
   const mandates = new Map<string, Mandate>(view.run.spec.mandates.map((m) => [m.id, m]));
   const mandateOf = (dueKey?: unknown) => (typeof dueKey === "string" ? mandates.get(dueKey.split("@")[0]) : undefined);
-  const out: VoiceLine[] = [];
   const offers = new Map<string, Offer>([...sd.offersToday, ...sd.waitingFor].map((o) => [o.key, o]));
 
   sd.eventsToday.forEach((e, i) => {
@@ -211,6 +220,15 @@ export function voiceLinesFor(view: SimView, lang: Lang): VoiceLine[] {
     }
   });
   return out;
+}
+
+/** A spoken confirmation for each thing the user did today. */
+function actionLines(view: SimView, lang: Lang): VoiceLine[] {
+  return view.actionsToday.flatMap((r) => {
+    const line = actionText(r, view.safedebit?.goals ?? [], lang, true);
+    const event = r.action.kind === "payment" ? "user_payment" : r.action.kind === "split" ? "user_split" : "user_goal";
+    return line ? [{ key: `${view.simDate}#act#${r.action.key}`, event: event as VoiceLine["event"], ...line }] : [];
+  });
 }
 
 export function testLine(view: SimView | null, lang: Lang): string {

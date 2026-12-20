@@ -17,7 +17,9 @@ import { runOn, type DecisionMode, type DecisionValue, type DueStatus, type Kept
 import type { DetectedCommitment } from "../ai/detectCommitments";
 import type { SdEvent } from "../engine/risk";
 import type { Bridge } from "../engine/bridge";
-import { RESERVE } from "../engine/config";
+import { safeNow } from "../engine/safe";
+import { goalsAt, incomeCycle, savingsCards, type Goal, type SavingsCard } from "../goals/plan";
+import type { ActionResult, UserAction } from "../actions/types";
 import { detectPace, paceFacts } from "../ai/spendingPace";
 import { paceText } from "../voice/templates";
 
@@ -26,6 +28,7 @@ export type OnRun = EngineOnRun & { paceEvents?: SdEvent[] };
 
 export type { DecisionMode, DecisionValue, DueStatus, Offer, SdEvent, Bridge, KeptCommitment, DetectedCommitment };
 
+export type { ActionResult, UserAction } from "../actions/types";
 export * from "./types";
 export { SCENARIOS, SCENARIO_IDS, SCENARIO_BY_ID, type ScenarioDef, type ScenarioId } from "./scenarios";
 export { BOUNCE_CHARGE, runWorld } from "./engine";
@@ -54,13 +57,20 @@ export type ScenarioRun = {
 
 const cache = new Map<string, ScenarioRun>();
 
-export function runScenario(id: ScenarioId, demoMonth: YearMonth): ScenarioRun {
-  const key = `${id}@${demoMonth}`;
+/** Only actions the simulator replays; category corrections change labels, not money. */
+const moneyActions = (actions?: UserAction[]) => (actions ?? []).filter((a) => a.kind !== "category_fix");
+const actionsKey = (actions: UserAction[]) => (actions.length ? `|${JSON.stringify(actions)}` : "");
+
+/** The world without SafeDebit. `actions` = what the user did on the phone. */
+export function runScenario(id: ScenarioId, demoMonth: YearMonth, actions?: UserAction[]): ScenarioRun {
+  const acts = moneyActions(actions);
+  const key = `${id}@${demoMonth}${actionsKey(acts)}`;
   let hit = cache.get(key);
   if (!hit) {
     const scenario = SCENARIO_BY_ID[id];
-    const run = runWorld(scenario.build(demoMonth));
+    const run = runWorld(scenario.build(demoMonth), acts);
     hit = { scenario, demoMonth, run, horizon: { start: firstDay(demoMonth), end: run.spec.end } };
+    if (cache.size > 300) cache.clear();
     cache.set(key, hit);
   }
   return hit;
@@ -76,6 +86,8 @@ export type SimOptions = {
   decisionMode?: DecisionMode;
   /** "ai" (default) or "rules", or any Forecaster instance */
   forecaster?: Forecaster | ForecasterName;
+  /** payments, splits, goals and category corrections made on the phone, in replay order */
+  actions?: UserAction[];
 };
 
 const onCache = new Map<string, OnRun>();
@@ -91,11 +103,13 @@ export function runScenarioOn(id: ScenarioId, demoMonth: YearMonth, opts: SimOpt
   const f = opts.forecaster ?? DEFAULT_FORECASTER;
   const forecaster = typeof f === "string" ? FORECASTERS[f] : f;
   const decisions = opts.decisions ?? {};
-  const key = `${id}@${demoMonth}|${forecaster.name}|${opts.decisionMode ?? "auto"}|${JSON.stringify(Object.entries(decisions).sort())}`;
+  const acts = moneyActions(opts.actions);
+  const key = `${id}@${demoMonth}|${forecaster.name}|${opts.decisionMode ?? "auto"}|${JSON.stringify(Object.entries(decisions).sort())}${actionsKey(acts)}`;
   let hit = onCache.get(key);
   if (!hit) {
-    const { run, horizon } = runScenario(id, demoMonth);
-    hit = runOn(run.spec, run, { optInDate: optInDate(id, demoMonth), forecaster, decisions, decisionMode: opts.decisionMode ?? "auto" });
+    const optIn = optInDate(id, demoMonth);
+    const { run, horizon } = runScenario(id, demoMonth, acts.filter((a) => a.date < optIn));
+    hit = runOn(run.spec, run, { actions: acts, optInDate: optIn, forecaster, decisions, decisionMode: opts.decisionMode ?? "auto" });
     // AI only, and only after the engine has finished: a separate list that the engine never sees
     if (forecaster.name === FORECASTERS.ai.name) hit = { ...hit, paceEvents: spendingPaceEvents(hit, horizon.end) };
     if (onCache.size > 200) onCache.clear();
@@ -111,11 +125,9 @@ export function spendingPaceEvents(run: OnRun, horizonEnd: ISODate): SdEvent[] {
     const day = run.days.find((x) => x.date === r.date)!;
     const snap = run.daily[r.date];
     if (!snap) return [];
-    const until = addDays(r.date, 30) < horizonEnd ? addDays(r.date, 30) : horizonEnd;
     const ahead = snap.statuses.filter((s) => s.date > r.date && s.status !== "paused");
-    const shortfalls = ahead.filter((s) => s.status === "at_risk" && s.date <= until).reduce((sum, s) => sum + s.shortfall, 0);
     // same rule as Ask SafeDebit's safeToSpend (a test keeps the two equal)
-    const available = Math.max(0, day.close - RESERVE.livingFloor - snap.earmarked - shortfalls);
+    const available = safeNow({ bank: day.close, earmarked: snap.earmarked, statuses: snap.statuses, date: r.date, end: horizonEnd });
     const pace = paceFacts(r, run.transactions, available, (nextIncome) => {
       const due = ahead.filter((s) => s.date < nextIncome);
       const kept = due.reduce((sum, s) => sum + s.amount, 0) <= (day.reserve ?? 0);
@@ -164,6 +176,9 @@ export type SafeDebitView = {
   commitments: KeptCommitment[];
   /** AI: every hand-paid pattern found, incl. ones awaiting confirmation */
   detected: DetectedCommitment[];
+  goals: Goal[];
+  /** AI-free "safe to save" suggestions waiting for Approve or Skip */
+  savings: SavingsCard[];
 };
 
 export type RefundStatus = PendingRefund & { status: "not_started" | "pending" | "landed" };
@@ -186,6 +201,11 @@ export type SimView = {
   horizon: { start: ISODate; end: ISODate };
   mode: Mode;
   run: WorldRun | OnRun;
+  /** what the user did on the phone, up to and including simDate */
+  actions: ActionResult[];
+  actionsToday: ActionResult[];
+  /** counterparty -> category, as corrected by the user */
+  categoryFixes: Record<string, string>;
   safedebit?: SafeDebitView;
 };
 
@@ -195,7 +215,7 @@ export type SimView = {
  */
 export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off", opts: SimOptions = {}): SimView {
   const { id, demoMonth } = parseScenarioRef(scenario);
-  const sr = runScenario(id, demoMonth);
+  const sr = runScenario(id, demoMonth, mode === "off" ? opts.actions : undefined);
   const { horizon } = sr;
   const onRun: OnRun | null = mode === "on" ? runScenarioOn(id, demoMonth, opts) : null;
   const run: WorldRun | OnRun = onRun ?? sr.run;
@@ -248,6 +268,8 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
       }
     }
     const pace = (run.paceEvents ?? []).filter((e) => e.date <= date);
+    const goals = goalsAt(run.actions ?? [], date, { paceOn: pace.at(-1)?.date, bridgeOn: run.bridges.filter((b) => b.usedOn && b.usedOn <= date).at(-1)?.usedOn });
+    const safe = snap ? safeNow({ bank: day.close, earmarked: snap.earmarked, statuses: snap.statuses, date, end: horizon.end }) : 0;
     const sdEvents = [...run.sdEvents, ...pace].sort((a, b) => a.date.localeCompare(b.date));
     safedebit = {
       optInDate: run.optInDate,
@@ -269,12 +291,17 @@ export function simulate(scenario: string, simDate: ISODate, mode: Mode = "off",
       earmarked: snap?.earmarked ?? 0,
       commitments: snap?.commitments ?? [],
       detected: run.detectedCommitments,
+      goals,
+      savings: goals.length ? savingsCards(goals, run.actions ?? [], { date, safe, reserve: day.reserve ?? 0, target: snap?.target ?? 0, cycle: incomeCycle(transactions, date) }) : [],
     };
   }
 
   return {
     mode,
     run,
+    actions: (run.actions ?? []).filter((a) => a.action.date <= date),
+    actionsToday: (run.actions ?? []).filter((a) => a.action.date === date),
+    categoryFixes: Object.fromEntries((opts.actions ?? []).flatMap((a) => (a.kind === "category_fix" ? [[a.payload.counterparty, a.payload.category]] : []))),
     safedebit,
     scenario: sr.scenario,
     persona: run.spec.persona,

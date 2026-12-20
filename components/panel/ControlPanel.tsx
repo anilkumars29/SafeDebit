@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { clearAlertLog, clearDecisions, emitEvent, fetchRecentEvents, setScenario, setSimDate, setSimFlags, useSimulation } from "@/lib/supabase/sim";
+import { clearActions, clearAlertLog, clearDecisions, emitEvent, fetchRecentEvents, setScenario, setSimDate, setSimFlags, useSimulation } from "@/lib/supabase/sim";
 import type { ConnectionStatus, SimEvent, SimState } from "@/lib/supabase/types";
 import { addDays, currentMonthIST, dateIn, ordinal, runScenario, runScenarioOn, scenarioRef, SCENARIOS } from "@/lib/sim";
+import { actionText } from "@/lib/voice/phase7";
 import { buildTimeline, type DayMarker } from "@/lib/sim/timeline";
 import { nextStoryDate, storyMoments, storyOutcome } from "@/lib/sim/story";
 import { metrics } from "@/lib/engine/compare";
@@ -40,6 +41,8 @@ function markerClass(m: DayMarker) {
       return "bg-pink-500";
     case "pace":
       return "bg-yellow-300 ring-1 ring-yellow-600";
+    case "user":
+      return "bg-fuchsia-600";
   }
 }
 
@@ -54,6 +57,7 @@ const LEGEND: [string, string][] = [
   ["bg-indigo-500", "Bridge"],
   ["bg-pink-500", "Plan / check"],
   ["bg-yellow-300 ring-1 ring-yellow-600", "Spending heads-up"],
+  ["bg-fuchsia-600", "Done by the user"],
 ];
 
 const LANG: Record<string, string> = { kn: "Kannada", hi: "Hindi", en: "English" };
@@ -89,11 +93,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
   const [playing, setPlaying] = useState(false);
   const [alertLog, setAlertLog] = useState<{ at: string; sent: string[]; failed: string[] }[]>([]);
 
-  const { ref, scenarioKey, mode, decisionMode, forecaster, decisions, view, phase3Ready, phase4Ready } = useWorld(state);
+  const { ref, scenarioKey, mode, decisionMode, forecaster, decisions, actions, view, phase3Ready, phase4Ready } = useWorld(state);
   const scenarioId = ref!.id;
   const demoMonth = ref!.demoMonth;
-  const sr = useMemo(() => runScenario(scenarioId, demoMonth), [scenarioId, demoMonth]);
-  const onRun = useMemo(() => runScenarioOn(scenarioId, demoMonth, { decisions, decisionMode, forecaster }), [scenarioId, demoMonth, decisions, decisionMode, forecaster]);
+  const sr = useMemo(() => runScenario(scenarioId, demoMonth, actions), [scenarioId, demoMonth, actions]);
+  const onRun = useMemo(() => runScenarioOn(scenarioId, demoMonth, { decisions, decisionMode, forecaster, actions }), [scenarioId, demoMonth, decisions, decisionMode, forecaster, actions]);
   const riskByDate = useMemo(() => {
     const m = new Map<string, { risk: number; level: string }>();
     for (const u of view?.upcoming ?? []) {
@@ -163,6 +167,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
     const key = scenarioRef(id, month);
     run("scenario", async () => {
       await clearDecisions(key); // replay from a clean slate
+      await clearActions(key);
       await setScenario(key, dateIn(month, 1));
     });
   };
@@ -175,6 +180,7 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
     const key = scenarioRef(scenarioId, month);
     run("scenario", async () => {
       await clearDecisions(key);
+      await clearActions(key);
       await clearAlertLog(key);
       await setScenario(key, dateIn(month, 1));
       await emitEvent("restart", { scenario: key }); // the phone speaks its lines again
@@ -523,6 +529,17 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                     {e.stage ? ` (${e.stage})` : ""}: {e.message}
                   </p>
                 ))}
+
+            {view!.actionsToday.map((r) => {
+              const line = actionText(r, sd?.goals ?? [], "en", false);
+              return (
+                line && (
+                  <p key={r.action.key} className={`mt-2 rounded-xl p-2 text-xs ${r.ok ? "bg-fuchsia-50 text-fuchsia-900" : "bg-red-50 text-red-800"}`}>
+                    <b>user · {r.action.kind.replace("_", " ")}</b>: {line.text}
+                  </p>
+                )
+              );
+            })}
 
             <ul className="mt-4 max-h-64 divide-y divide-slate-100 overflow-y-auto text-sm">
               {todayTx.length === 0 && <li className="py-2 text-slate-400">No transactions</li>}

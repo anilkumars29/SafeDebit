@@ -3,11 +3,12 @@ import { loadWorld, serverSupabase } from "@/lib/server/world";
 import { sendEmail } from "@/lib/server/composio";
 import { voiceLinesFor, type Lang } from "@/lib/voice/templates";
 
-// POST /api/alerts/dispatch: called by the panel after it moves the sim date.
+// POST /api/alerts/dispatch: called by the panel after it moves the sim date,
+// and by the phone after the user pays, splits or saves.
 // The server recomputes the world from Supabase (never trusts the browser), and for
 // today's alert events sends a real web push to subscribed phones and, for shortfalls
 // bridge offers and spending heads-ups, an email via Composio Gmail. Each alert is sent at most once.
-const PUSH_EVENTS = new Set(["shortfall_predicted", "bridge_offered", "mandate_paid_from_reserve", "commitment_detected", "autopay_check_result", "spending_pace"]);
+const PUSH_EVENTS = new Set(["shortfall_predicted", "bridge_offered", "mandate_paid_from_reserve", "commitment_detected", "autopay_check_result", "spending_pace", "user_payment", "user_split", "user_goal"]);
 const EMAIL_SUBJECT: Record<string, string> = {
   shortfall_predicted: "SafeDebit: an AutoPay may fall short",
   bridge_offered: "SafeDebit: bridge offer and Key Fact Statement",

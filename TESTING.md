@@ -53,6 +53,12 @@ All scenarios run in the current month (December 2026). "Day 5" means 5 December
 **Spending heads-up**
 30. A friendly card, voice line, push and email when spending runs far ahead of the user's own usual pace. It only informs and never blocks anything.
 
+**Insights, voice payments and goals (Group N)**
+31. Insights on the SafeDebit tab: this income cycle by category, next to the user's own usual, and safe to spend until payday.
+32. Ask about past spending, with follow-up questions. Correct a category from History.
+33. Pay a person, pay a bill or split a bill by voice: confirmation, a warning before kept money is used, and a demo PIN.
+34. Savings goals in the wallet, filled only after dues are covered and only when you approve.
+
 ---
 
 ## How to read each test
@@ -689,7 +695,7 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 
 ### M1. The card and Restart
 1. Click the last card, **12. Priya: the full story**.
-2. **Pass:** the date is 1 December. The timeline has badges 1 to 8 on days 1, 2, 5, 6, 7, 9, 14, 15 and 20 (badge 8 is on both 15 and 20). Pointing at a badge shows its label.
+2. **Pass:** the date is 1 December. The timeline has badges 1 to 10 on days 1, 2, 5, 6, 7, 9, 14, 15, 20, 21 and 22 (badge 8 is on both 15 and 20). 9 and 10 are optional. Pointing at a badge shows its label.
 3. **Pass:** the panel says "Waiting for the phone…" and **Next moment ⏭** is greyed out.
 
 ### M2. Rent found (day 1)
@@ -722,7 +728,7 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 
 ### M8. SIP, insurance, month end
 1. Click **Next moment ⏭** twice. **Pass:** green toasts for the ₹3,000 SIP (day 15) and the ₹2,400 insurance premium (day 20).
-2. Click **Next moment ⏭** again. **Pass:** day 31, a green strip with 0 AutoPays failed, and the button is greyed out.
+2. Click day **31** on the timeline. **Pass:** a green strip with 0 AutoPays failed, and the button is greyed out.
 3. Set **SafeDebit OFF**. **Pass:** red strip: 3 AutoPays failed, 1 rent transfer failed, ₹2,000 in bounce charges.
 4. Set **SafeDebit ON** again.
 
@@ -732,6 +738,68 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 3. Set **Ask on phone** and click **↺ Restart story** once more. **Pass:** the rent card is waiting again.
 
 **If any step is different:** tell me the step number, the date on the panel and what you saw.
+
+---
+
+## Group N. Insights, voice payments and goals
+
+**Start:** card **12. Priya: the full story**, **SafeDebit ON**, **AI**, **Send real alerts: Off**. Set **Auto-accept** for this group, then click day **21** on the timeline. Amounts are for December 2026. Leave a few seconds between questions: the free AI plan allows about 5 a minute.
+
+### N1. Insights
+1. Phone → **SafeDebit** tab, look at **Insights**.
+2. **Pass:** "Safe to spend until payday" says ₹3,313. Shopping is ₹7,800, about 8.8 times the usual. Food and dining is ₹5,084, about 2.8 times the usual.
+3. **Pass:** each category has a blue bar (this cycle) and a dark line (the usual by this day).
+
+### N2. Ask, then a follow-up
+1. In **Ask SafeDebit**, type `How much did I spend on Swiggy last month?`
+2. **Pass:** ₹1,494 in 5 payments.
+3. Type `What about this month?` **Pass:** the answer is still about Swiggy: nothing so far in December.
+4. Type `And Zomato?` **Pass:** ₹503 for this month.
+5. Change the language to ಕನ್ನಡ, tap the mic and ask about Swiggy last month, then say only "ಈ ತಿಂಗಳು?" (this month). **Pass:** the second answer is still about Swiggy.
+
+### N3. Correct a category
+1. **History** tab, tap **Toit Brewpub**, then **Entertainment**.
+2. **Pass:** every Toit Brewpub row now says Entertainment, and Entertainment goes up in Insights.
+3. Tap it again and set **Food and dining**. (Corrections stay after Restart story, on purpose.)
+
+### N4. A safe payment by voice
+1. **Home** → **Pay by voice**. Tap the mic, say "Send ₹800 to Vikram for dinner", tap again to send.
+2. **Pass:** Vikram N, his UPI ID, ₹800, Dinner, Bank ₹800, and a green "This is safe".
+3. Tap **Pay ₹800**. **Pass:** the screen says "Demo PIN, not your real UPI PIN". Enter **1234**.
+4. **Pass:** "Done. ₹800 paid to Vikram N". The panel balance drops by ₹800, the reserve does not move, and day 21 shows a pink-purple dot.
+
+### N5. A payment that would use kept money
+1. **Pay by voice**, type `Send ₹6,500 to Vikram`.
+2. **Pass:** a yellow warning: it would use money kept for your EMI on 5 January. It offers the safe amount instead.
+3. Tap **Pay ₹6,500 anyway**. **Pass:** a second, red question. Nothing is paid yet.
+4. Tap **Go back**, then close the sheet. **Pass:** the reserve is unchanged.
+
+### N6. Not sure who, or how much
+1. Type `Send money to Pooja`. **Pass:** it asks how much.
+2. Type `Send ₹200 to Rohit`. **Pass:** it says it isn't sure who Rohit is and lists people you have paid before.
+
+### N7. Pay a bill and split a bill
+1. Click day **8** on the panel. On the phone: `Pay my electricity bill`. **Pass:** BESCOM Electricity with its due date, the 11th. Pay it. Click day **12**. **Pass:** AutoPay did not take it again.
+2. Type `Split ₹2,400 dinner between me, Ananya and Rohit`. For Rohit tap **Someone new: keep "Rohit"**. **Pass:** your share ₹800, and ₹800 each. Tap **Ask 2 people**.
+3. **Pass:** History shows both requests as **Pending**.
+
+### N8. A savings goal
+1. Click **↺ Restart story**, then day **22**.
+2. **Pay by voice**: "I want to save ₹30,000 for a Goa trip by June". **Pass:** ₹5,000 a month. Tap **Set this goal**.
+3. **Pass:** a **Safe to save** card on Home. Tap **Approve**.
+4. **Pass:** SafeDebit tab → **Goals** shows the amount saved, 30 Jun 2027 and the new monthly amount. The reserve did not change.
+5. Tap **Withdraw**, keep the amount, confirm. **Pass:** saved is ₹0 and the bank balance is back up.
+
+### N9. The plan changes after a bad month
+1. Click **↺ Restart story**, then day **9**. Make the same goal and approve the top-up.
+2. Click day **15**. **Pass:** the goal says "Spending ran ahead this month, so the plan was worked out again", with a new monthly amount.
+
+### N10. Replay
+1. Click day **1**, then day **22** again. **Pass:** the same goal, the same amounts.
+2. Click **↺ Restart story**, then day **22**. **Pass:** payments, requests and goals are gone.
+3. Set **Ask on phone** again and click **↺ Restart story**.
+
+**If any step is different:** tell me the step number, what you said or typed, and what the screen showed.
 
 ---
 

@@ -3,6 +3,7 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { parseScenarioRef, simulate, type SimView } from "../sim";
+import { toActions } from "../actions/types";
 import type { SimState } from "../supabase/types";
 
 export function serverSupabase() {
@@ -22,8 +23,11 @@ export async function loadWorld(): Promise<{ state: SimState; scenarioKey: strin
   const { data: rows } = await sb.from("sim_decisions").select("*").eq("scenario_key", scenarioKey).order("created_at", { ascending: true });
   const decisions: Record<string, "accept" | "decline"> = {};
   for (const r of rows ?? []) decisions[r.decision_type] = r.value;
+  // no table yet (phase7.sql not run) means no actions
+  const { data: acts } = await sb.from("user_actions").select("id,action_key,sim_date,kind,payload").eq("scenario_key", scenarioKey);
   const view = simulate(scenarioKey, s.sim_date, s.safedebit_on === false ? "off" : "on", {
     decisions,
+    actions: toActions(acts ?? []),
     decisionMode: s.decision_mode ?? "auto",
     forecaster: s.forecaster ?? "ai",
   });

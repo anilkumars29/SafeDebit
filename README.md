@@ -119,6 +119,18 @@ A friendly heads-up when someone spends much faster than their own normal patter
 - Shown only with SafeDebit ON and Forecaster: AI. Goes out by voice, push and email like the other alerts.
 - `npm run eval:pace` compares it with a fixed rule on test users and writes `data/results/phase6_pace.json` (add `-- --train` for the train-user sweep used to pick the 10%).
 
+## Phase 7: insights, voice payments, savings goals
+
+Run `supabase/phase7.sql` once (table `user_actions`). The language model only turns a sentence into a tool call; every sum, match, safety check and money movement is plain code.
+
+- **User actions** (`lib/actions/types.ts`): payments, splits, goals and category corrections are rows in `user_actions`. Both engines replay them at the end of their day, so the phone, the panel and the server compute the same world. `lib/sim/golden.test.ts` holds 240 fingerprints recorded before Phase 7: with no actions, nothing changed.
+- **Categories** (`lib/ai/categorize.ts`): payee name, channel, AutoPay type and the AI's detected rent. The simulator's own label is never used. Corrections apply to that payee and survive Restart story.
+- **Insights** (`lib/ai/insights.ts`): this income cycle against the median of the user's own past cycles at the same day.
+- **Spending questions** (`lib/ask/spending.ts`): `spendByCategory`, `compareSpending`, `topMerchants`, `transactionsFor`, `showPayments`. `keepSubject` fills in what a follow-up leaves out. An answer with any number the engine did not produce is replaced by the exact template.
+- **Payments** (`lib/pay/resolve.ts`, `components/phone/PayFlow.tsx`): only people and companies already in the history can be paid; a near match is always asked about; an amount not in the user's own words is dropped and asked for. Using kept money needs a second confirmation, and the engine refuses more than was agreed (`allowKept`). The PIN is a demo PIN shown on screen; it is never sent or stored.
+- **Goals** (`lib/goals/plan.ts`): a wallet bucket. "Safe to save" is at most half of what is safe to spend, once per income cycle, only when the reserve is full.
+- Groq's free tier allows 8,000 tokens a minute, about 5 questions. The route waits once for a short limit, then says it is busy.
+
 ## Hero demo scenario
 
 `hero_demo` ("12. Priya: the full story") shows every feature in one month. Script: [DEMO.md](DEMO.md). Only Priya's inputs are set in `scenarios.ts`; the story days and captions in `lib/sim/story.ts` are read from the finished run, so they cannot drift from the engine. `lib/sim/story.test.ts` checks every moment in the current month, the next two and all of 2026-2027.
@@ -142,6 +154,8 @@ One input exists because of an engine rule: on the EMI day the engine uses bank 
 | Spending heads-up: Show my spending | Opens History on Debits since the last income; tap the date chip to see all dates |
 | Open settings (when SafeDebit is off) | Opens Settings |
 | History (balance card) | Opens the History tab |
+| Pay by voice | Opens the pay sheet: mic, text box and examples. Always confirms before paying |
+| Safe to save: Approve / Skip | Moves the amount to the goal, or hides the card until the next income |
 | Turn on voice alerts | Unlocks iPhone audio; spoken alerts start |
 | Tiles: SafeDebit, Upcoming dues | Open the SafeDebit tab |
 | Tile: Ask SafeDebit | Opens the SafeDebit tab, scrolled to Ask |

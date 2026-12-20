@@ -19,6 +19,7 @@ import { festivalOn } from "./calendar";
 import { addDays, addMonths, dateIn, eachDay, lastDay, monthOf, monthsBetween, weekday, type ISODate } from "./dates";
 import { pickMerchant, TYPICAL } from "./merchants";
 import { rng, roundTo, type Rng } from "./rng";
+import type { ActionResult, PaymentPayload, UserAction } from "../actions/types";
 import type {
   Anchor,
   DayRecord,
@@ -76,6 +77,13 @@ function splitSpend(total: number, r: Rng, profile: SpendProfile): Flow[] {
   return out;
 }
 
+/** A payment made on the phone, as it appears in the bank statement. */
+export function paymentFlow(p: PaymentPayload): Flow {
+  return p.bill
+    ? { amount: p.amount, direction: "debit", category: "bill_payment", counterparty: p.to, channel: "upi_merchant", mandateId: p.bill.mandateId, note: p.note ?? "Paid by hand before the due date" }
+    : { amount: p.amount, direction: "debit", category: "transfer", counterparty: p.to, channel: "upi_person", ...(p.vpa ? { vpa: p.vpa } : {}), ...(p.note ? { note: p.note } : {}) };
+}
+
 function handPaidFlow(c: HandPaidCommitment): Flow {
   return {
     amount: c.amount,
@@ -87,7 +95,11 @@ function handPaidFlow(c: HandPaidCommitment): Flow {
   };
 }
 
-export function runWorld(spec: WorldSpec): WorldRun {
+/**
+ * `actions`: payments the user made on the phone. They leave the bank at the end of their
+ * day; without SafeDebit nothing checks them against the dues ahead.
+ */
+export function runWorld(spec: WorldSpec, actions: UserAction[] = []): WorldRun {
   const { seed, persona } = spec;
   // Schedule one month past the end so budgeting always sees the next pay-cycle anchor
   // (and "upcoming dues" near the end of the run are known).
@@ -215,6 +227,9 @@ export function runWorld(spec: WorldSpec): WorldRun {
   let pendingCharges = 0;
   let seq = 0;
   let ai = 0;
+  const results: ActionResult[] = [];
+  const paidByPhone = new Map<string, ISODate>(); // regular hand-paid payee -> day paid on the phone instead
+  const settled = new Set<string>(); // `${mandateId}@${dueDate}` paid by hand
 
   for (const d of eachDay(spec.start, spec.end)) {
     const si = idx.get(d)!;
@@ -245,7 +260,7 @@ export function runWorld(spec: WorldSpec): WorldRun {
     }
 
     // 2. hand-paid commitments
-    for (const c of hand.get(d) ?? []) record(handPaidFlow(c), bal >= c.amount ? "success" : "failed");
+    for (const c of (hand.get(d) ?? []).filter((c) => monthOf(paidByPhone.get(c.payee) ?? "") !== monthOf(d))) record(handPaidFlow(c), bal >= c.amount ? "success" : "failed");
 
     // 3. everyday spends
     while (anchors[ai].date < d) ai++;
@@ -284,7 +299,7 @@ export function runWorld(spec: WorldSpec): WorldRun {
     // 4. mandate executions
     const jobs = [
       ...(retries.get(d) ?? []).map((j) => ({ ...j, attempt: 2 as const })),
-      ...(dues.get(d) ?? []).map((j) => ({ ...j, attempt: 1 as const })),
+      ...(dues.get(d) ?? []).filter((j) => !settled.has(`${j.m.id}@${j.dueDate}`)).map((j) => ({ ...j, attempt: 1 as const })),
     ].sort((p, q) => p.m.priority - q.m.priority || q.attempt - p.attempt);
 
     for (const job of jobs) {
@@ -329,9 +344,29 @@ export function runWorld(spec: WorldSpec): WorldRun {
       }
     }
 
+    // 5. what the user did on the phone today
+    for (const a of actions) {
+      if (a.date !== d) continue;
+      if (a.kind !== "payment") {
+        results.push({ action: a, ok: a.kind === "split" }); // goals need SafeDebit
+        continue;
+      }
+      const ok = bal >= a.payload.amount;
+      record(paymentFlow(a.payload), ok ? "success" : "failed");
+      results.push(ok ? { action: a, ok, kept: 0, fromReserve: 0 } : { action: a, ok, reason: "not_enough" });
+      if (!ok) continue;
+      if (spec.handPaid.some((h) => h.payee === a.payload.to && a.payload.amount >= h.amount)) paidByPhone.set(a.payload.to, d);
+      const { bill } = a.payload;
+      const due = bill && dues.get(bill.dueDate)?.find((j) => j.m.id === bill.mandateId);
+      if (bill && due && bill.dueDate > d && a.payload.amount >= due.amount) {
+        settled.add(`${bill.mandateId}@${bill.dueDate}`);
+        outMandate[idx.get(bill.dueDate)!] -= due.amount;
+      }
+    }
+
     days.push({ date: d, open, close: bal, credits: cr, debits: db, failures: fails, pending: pendingCharges });
   }
 
   const events = spec.events.filter((e) => e.date >= spec.start && e.date <= spec.end);
-  return { spec, days, transactions: txs, executions: execs, events, dues: allDues };
+  return { spec, days, transactions: txs, executions: execs, events, dues: allDues.filter((x) => !settled.has(`${x.mandateId}@${x.date}`)), ...(results.length ? { actions: results } : {}) };
 }

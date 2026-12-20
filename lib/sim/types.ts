@@ -1,4 +1,5 @@
 import type { ISODate, YearMonth } from "./dates";
+import type { ActionResult } from "../actions/types";
 
 export type { ISODate, YearMonth };
 
@@ -111,7 +112,10 @@ export type TxCategory =
   | "mandate"
   | "bounce_charge"
   | "wallet_topup" // SafeDebit: bank -> wallet reserve
-  | "bridge_repayment"; // SafeDebit: repaying the Postpaid bridge
+  | "bridge_repayment" // SafeDebit: repaying the Postpaid bridge
+  | "bill_payment" // user action: an AutoPay due paid by hand
+  | "goal_topup" // user action: bank -> savings goal in the wallet
+  | "goal_withdraw"; // user action: savings goal -> bank
 
 export type TxChannel = "upi_person" | "upi_merchant" | "card" | "mandate" | "bank_transfer";
 
@@ -229,4 +233,6 @@ export type WorldRun = {
   events: SimEventRecord[];
   /** every scheduled mandate due, including beyond `end` up to month end */
   dues: MandateDue[];
+  /** what the user did on the phone and what came of it (absent when nothing was done) */
+  actions?: ActionResult[];
 };

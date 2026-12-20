@@ -2,6 +2,8 @@
 import { eachDay, type ISODate } from "./dates";
 import type { OnRun, ScenarioRun } from "./index";
 import type { WorldRun } from "./types";
+import { goalsAt } from "../goals/plan";
+import { actionText } from "../voice/phase7";
 
 export type DayMarker =
   | { kind: "income"; label: string; amount: number }
@@ -13,7 +15,8 @@ export type DayMarker =
   | { kind: "alert"; label: string }
   | { kind: "bridge"; label: string }
   | { kind: "plan"; label: string }
-  | { kind: "pace"; label: string };
+  | { kind: "pace"; label: string }
+  | { kind: "user"; label: string };
 
 export type TimelineDay = {
   date: ISODate;
@@ -58,6 +61,11 @@ export function buildTimeline(sr: ScenarioRun, world: WorldRun | OnRun = sr.run)
       }
     }
     for (const e of on?.paceEvents ?? []) if (e.date === date) markers.push({ kind: "pace", label: e.message });
+    for (const r of world.actions ?? []) {
+      if (r.action.date !== date) continue;
+      const line = actionText(r, goalsAt(world.actions ?? [], date), "en", false);
+      if (line) markers.push({ kind: "user", label: line.text });
+    }
     return { date, day: Number(date.slice(8)), close: rec.close, reserve: rec.reserve, markers, locked: false };
   });
 }

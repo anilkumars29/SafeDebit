@@ -4,8 +4,11 @@ import { useState } from "react";
 import type { Offer, SdEvent, SimView } from "@/lib/sim";
 import { inr, shortDate } from "@/lib/format";
 import { unlockAudio } from "@/lib/audio";
+import { friendsOf } from "@/lib/sim/story";
 import OfferCard from "../OfferCard";
 import PaceCard from "../PaceCard";
+import { SavingsOffer } from "../Goals";
+import type { ActionResult, UserAction } from "@/lib/actions/types";
 import { Icon, SectionTitle, Sheet, Skeleton } from "../ui";
 import type { Tab } from "../PhoneApp";
 
@@ -21,9 +24,11 @@ type Props = {
   pace?: SdEvent;
   onPaceSeen: () => void;
   onShowSpending: (from: string) => void;
+  onPay: () => void;
+  act: (a: UserAction) => Promise<ActionResult>;
 };
 
-export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pace, onPaceSeen, onShowSpending }: Props) {
+export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pace, onPaceSeen, onShowSpending, onPay, act }: Props) {
   const [notInPrototype, setNotInPrototype] = useState<string | null>(null);
   if (!view) return <HomeSkeleton />;
   const sd = view.mode === "on" ? view.safedebit : undefined;
@@ -66,6 +71,8 @@ export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pa
       ))}
 
       {pace && <PaceCard event={pace} onSeen={onPaceSeen} onShowSpending={onShowSpending} />}
+
+      {sd?.savings.map((c) => <SavingsOffer key={`${c.goalId}-${c.cycle}`} card={c} date={view.simDate} act={act} />)}
 
       {/* SafeDebit hero card */}
       {sd?.active ? (
@@ -117,6 +124,17 @@ export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pa
           History <Icon name="chevron" className="h-4 w-4" />
         </button>
       </div>
+
+      <button onClick={onPay} className="card flex w-full items-center gap-3 p-4 text-left">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky text-white shadow">
+          <Icon name="mic" className="h-6 w-6" />
+        </span>
+        <span className="flex-1">
+          <span className="block text-sm font-bold text-navy">Pay by voice</span>
+          <span className="text-xs text-muted">“Send ₹500 to {friendsOf(view.run, view.simDate)[0] ?? "a friend"} for dinner”</span>
+        </span>
+        <Icon name="chevron" className="h-4 w-4 text-muted" />
+      </button>
 
       {!voiceOn && (
         <button onClick={() => unlockAudio()} className="card flex w-full items-center gap-3 p-4 text-left">

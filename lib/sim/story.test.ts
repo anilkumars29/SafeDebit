@@ -151,10 +151,10 @@ describe("bugs the hero story uncovered (they also affected older scenarios)", (
 });
 
 describe("panel helpers", () => {
-  it("badges 1-8 sit on the days the engine produced, and Next moment visits each, then month end", () => {
+  it("badges 1-10 sit on the days the engine produced, and Next moment visits each, then month end", () => {
     for (const ym of MONTHS) {
       const moments = storyMoments(ID, ym);
-      expect(moments.map((m) => [m.n, Number(m.date.slice(8))]), ym).toEqual([[1, 1], [2, 2], [3, 5], [4, 6], [5, 7], [6, 9], [7, 14], [8, 15], [8, 20]]);
+      expect(moments.map((m) => [m.n, Number(m.date.slice(8))]), ym).toEqual([[1, 1], [2, 2], [3, 5], [4, 6], [5, 7], [6, 9], [7, 14], [8, 15], [8, 20], [9, 21], [10, 22]]);
       const visited: string[] = [];
       for (let d: string | null = dateIn(ym, 1); d; d = nextStoryDate(ID, ym, d)) visited.push(d);
       expect(visited, ym).toEqual([...moments.map((m) => m.date), runScenario(ID, ym).horizon.end]);
@@ -166,9 +166,9 @@ describe("panel helpers", () => {
     const m = storyMoments(ID, "2026-12");
     const texts = (run: WorldRun) => m.map((x) => storyOutcome(x, run));
     const off = texts(runScenario(ID, "2026-12").run);
-    expect(off.map((o) => o.ok)).toEqual([false, false, false, false, true, false, false, false, false]);
+    expect(off.map((o) => o.ok)).toEqual([false, false, false, false, true, false, false, false, false, true, true]);
     const rules = texts(runScenarioOn(ID, "2026-12", { forecaster: "rules" }));
-    expect(rules.map((o) => o.ok)).toEqual([false, true, true, false, true, true, false, true, true]);
+    expect(rules.map((o) => o.ok)).toEqual([false, true, true, false, true, true, false, true, true, true, true]);
     expect(texts(runScenarioOn(ID, "2026-12", AI)).every((o) => o.ok)).toBe(true);
     const halted = runScenarioOn(ID, "2026-12", { forecaster: "ai", decisionMode: "ask" });
     expect(storyOutcome(m[1], halted).text).toBe("Waiting for the phone.");

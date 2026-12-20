@@ -7,7 +7,7 @@ import type { Forecast, Forecaster, ForecastContext } from "./forecast";
 
 export type LedgerEntry = {
   date: ISODate;
-  kind: "consent" | "topup" | "mandate_debit" | "bridge_payment" | "release";
+  kind: "consent" | "topup" | "mandate_debit" | "bridge_payment" | "release" | "user_payment" | "goal_topup" | "goal_withdraw";
   amount: number;
   from: string;
   to: string;
@@ -19,12 +19,14 @@ export type LedgerEntry = {
 export class Wallet {
   spendable = 0;
   reserve = 0;
+  /** savings goals: their own bucket, never counted as reserve */
+  goals = 0;
   readonly ledger: LedgerEntry[] = [];
 
   constructor(private readonly cfg: EngineConfig = DEFAULT_CONFIG) {}
 
   get total() {
-    return this.spendable + this.reserve;
+    return this.spendable + this.reserve + this.goals;
   }
 
   /** Headroom under the wallet balance cap */
@@ -62,6 +64,18 @@ export class Wallet {
     const paid = fromReserve + fromSpendable;
     if (paid > 0) this.log({ date, kind: "mandate_debit", amount: paid, from: "SafeDebit reserve", to: payee, reason: "AutoPay executed from wallet" });
     return paid;
+  }
+
+  /** Only after the user's second confirmation: kept money used for a payment they chose. */
+  payByUser(date: ISODate, amount: number, payee: string) {
+    if (amount <= 0 || amount > this.reserve) throw new Error("not enough in the reserve");
+    this.reserve -= amount;
+    this.log({ date, kind: "user_payment", amount, from: "SafeDebit reserve", to: payee, reason: "User confirmed twice: pay using kept money" });
+  }
+
+  moveGoal(date: ISODate, amount: number, goal: string, into: boolean) {
+    this.goals += into ? amount : -amount;
+    this.log({ date, kind: into ? "goal_topup" : "goal_withdraw", amount, from: into ? "Bank account" : goal, to: into ? goal : "Bank account", reason: into ? "User approved a savings top-up" : "User took savings back" });
   }
 
   /** The bridge never touches the wallet; logged for the audit trail only. */

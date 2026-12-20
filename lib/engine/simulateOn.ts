@@ -29,6 +29,9 @@ import { riskLevel, type RiskLevel } from "../ai/riskModel";
 import { allocate, dateMoveFor, leastDamagePlan, type DueItem, type Fund } from "./priority";
 import { inr, msg, shortDay, type SdEvent } from "./risk";
 import { reserveTarget, Wallet, type LedgerEntry } from "./wallet";
+import { safeNow } from "./safe";
+import { paymentFlow } from "../sim/engine";
+import type { ActionResult, UserAction } from "../actions/types";
 
 export type DecisionValue = "accept" | "decline";
 export type DecisionMode = "auto" | "ask";
@@ -107,6 +110,8 @@ export type RunOnOptions = {
   decisions?: Record<string, DecisionValue>;
   decisionMode?: DecisionMode;
   config?: EngineConfig;
+  /** what the user did on the phone, in replay order; applied at the end of each day */
+  actions?: UserAction[];
 };
 
 type Due = DueItem & { origDate: ISODate; attempt: 1 | 2 };
@@ -195,6 +200,12 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
   }
 
   const paused = new Set<string>();
+  /** dues the user already paid by hand */
+  const settled = new Set<string>();
+  const goals = new Map<string, number>();
+  /** regular hand-paid payee -> day the user paid them on the phone instead */
+  const paidByPhone = new Map<string, ISODate>();
+  const results: ActionResult[] = [...(off.actions ?? []).filter((r) => r.action.date < optIn)];
   const moved = new Map<string, ISODate>();
   const bridgeFor = new Map<string, { amount: number; offer: Offer }>();
   const wallet = new Wallet(cfg);
@@ -273,7 +284,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       const b = bridgeFor.get(due.key);
       if (b) due.bridge = b.amount;
     }
-    return out.sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority);
+    return out.filter((x) => !settled.has(x.key)).sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority);
   };
 
   const topUp = (d: ISODate, reason: string, incomeToday: number) => {
@@ -284,7 +295,8 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     const extraAhead = dues
       .filter((x) => (x.attempt === 2 && x.date >= d) || (x.attempt === 1 && !paused.has(x.key) && x.origDate < d && effDate(x) >= d))
       .reduce((s, x) => s + x.amount, 0);
-    const goal = target + extraAhead;
+    const paidAhead = dues.filter((x) => settled.has(x.key) && x.date > d).reduce((s, x) => s + x.amount, 0); // paid by hand: no need to keep it
+    const goal = Math.max(0, target + extraAhead - paidAhead);
     const need = Math.max(0, goal - wallet.reserve);
     const avail = Math.max(0, bank - floorNow() - handPaidBeforeIncome);
     // thin income: build the reserve gradually from each credit instead of one large hold
@@ -519,8 +531,13 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       }
     }
 
-    // snapshot for the phone: statuses + money promised this month
-    const after = projectedDues(fc, d);
+    snapshot(d, fc, projectedDues(fc, d), inflows, risk);
+  };
+
+  /** What the phone shows for a day: every due's status, the reserve target and the money promised. */
+  const snapshot = (d: ISODate, fc: Forecast, after: Due[], inflows: Fund[], risk: Map<string, number | undefined>) => {
+    const threshold = forecaster.riskThreshold ?? 0;
+    const funds: Fund[] = [{ from: d, amount: wallet.reserve + wallet.spendable, source: "reserve" }, ...inflows];
     const cover2 = allocate(funds, after.filter((x) => !paused.has(x.key)));
     const statuses: DueStatus[] = after.map((x) => {
       const c = cover2.get(x.key);
@@ -563,6 +580,75 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       })),
     };
   };
+
+  /**
+   * Payments and goal moves the user made today, after the day's own events. The phone showed
+   * them this end-of-day state, so the check here repeats exactly what they saw:
+   * kept-aside money moves only up to the amount they agreed to in the second confirmation,
+   * and goals can only ever take money that is safe to spend.
+   */
+  const applyActions = (d: ISODate): number => {
+    let net = 0;
+    for (const a of opts.actions ?? []) {
+      if (a.date !== d) continue;
+      const snap = daily[d];
+      const safe = safeNow({ bank, earmarked: snap.earmarked, statuses: snap.statuses, date: d, end: spec.end });
+      const done = (r: Omit<ActionResult, "action">) => results.push({ action: a, ...r });
+      if (a.kind === "payment") {
+        const p = a.payload;
+        const kept = Math.max(0, p.amount - safe);
+        const fromReserve = Math.max(0, p.amount - bank);
+        const reason = fromReserve > wallet.reserve ? "not_enough" : kept > p.allowKept ? "kept_money" : undefined;
+        const flow = paymentFlow(p);
+        if (reason) {
+          txs.push({ id: newId(d), date: d, ...flow, status: "failed", account: "bank" });
+          done({ ok: false, reason });
+          continue;
+        }
+        const fromBank = p.amount - fromReserve;
+        if (fromBank > 0) txs.push({ id: newId(d), date: d, ...flow, amount: fromBank, status: "success", account: "bank" });
+        if (fromReserve > 0) {
+          wallet.payByUser(d, fromReserve, p.to);
+          txs.push({ id: newId(d), date: d, ...flow, amount: fromReserve, status: "success", account: "wallet" });
+        }
+        bank -= fromBank;
+        net += fromBank;
+        const due = p.bill && dues.find((x) => x.attempt === 1 && x.mandateId === p.bill!.mandateId && x.date === p.bill!.dueDate && x.date > d);
+        if (due && p.amount >= due.amount) settled.add(due.key);
+        if (spec.handPaid.some((h) => h.payee === p.to && p.amount >= h.amount)) paidByPhone.set(p.to, d);
+        done({ ok: true, kept, fromReserve });
+      } else if (a.kind === "goal_create") {
+        if (!goals.has(a.payload.goalId)) goals.set(a.payload.goalId, 0);
+        done({ ok: true });
+        continue;
+      } else if (a.kind === "goal_topup" || a.kind === "goal_withdraw") {
+        const { goalId, amount } = a.payload;
+        const into = a.kind === "goal_topup";
+        const saved = goals.get(goalId);
+        const reason = saved === undefined ? "no_goal" : into ? (wallet.reserve < snap.target ? "reserve_first" : amount > safe || amount > wallet.headroom ? "kept_money" : undefined) : amount > saved ? "not_enough" : undefined;
+        if (reason) {
+          done({ ok: false, reason });
+          continue;
+        }
+        const sign = into ? 1 : -1;
+        goals.set(goalId, saved! + sign * amount);
+        bank -= sign * amount;
+        net += sign * amount;
+        const name = goalName(goalId);
+        wallet.moveGoal(d, amount, name, into);
+        txs.push({ id: newId(d), date: d, amount, direction: into ? "debit" : "credit", category: a.kind, counterparty: `Goal: ${name}`, channel: "bank_transfer", status: "success", account: "bank", note: into ? "Moved to your savings goal" : "Taken back from your savings goal" });
+        done({ ok: true });
+      } else {
+        done({ ok: true }); // split requests and skips move no money
+        continue;
+      }
+      // money moved: recompute what is covered, at risk and promised
+      const fc = forecaster.forecast(ctx(), d);
+      snapshot(d, fc, projectedDues(fc, d).filter((x) => x.date > d), confidentInflows(fc, d), new Map());
+    }
+    return net;
+  };
+  const goalName = (id: string) => (opts.actions ?? []).flatMap((a) => (a.kind === "goal_create" && a.payload.goalId === id ? [a.payload.name] : []))[0] ?? id;
 
   const offerDateMove = (d: ISODate, due: DueItem, newDate: ISODate, why: string) => {
     const o: Offer = { key: `date_move:${due.key}`, date: d, kind: "date_move", message: msg.dateMove(due.type, due.amount, due.date, newDate, why), dueKey: due.key, mandateId: due.mandateId, payee: due.payee, dueType: due.type, amount: due.amount, dueDate: due.date, newDate };
@@ -640,6 +726,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     // 2. hand-paid commitments (from the bank, as before)
     const handPaidToday: Transaction[] = [...(deferred.get(d) ?? [])];
     for (const h of todays.filter(isHandPaid)) {
+      if (monthOf(paidByPhone.get(h.counterparty) ?? "") === monthOf(d)) continue; // already paid this month
       const until = handPaidDefer.get(h.counterparty);
       if (until && until > d) {
         deferred.set(until, [...(deferred.get(until) ?? []), { ...h, date: until, note: `Paid on ${until} as agreed (usually ${d})` }]);
@@ -678,7 +765,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     review(d);
 
     // 5. mandate executions (retries + dues, by priority)
-    const jobs = dues.filter((x) => effDate(x) === d && !(x.attempt === 1 && paused.has(x.key))).sort((a, b) => a.priority - b.priority || b.attempt - a.attempt);
+    const jobs = dues.filter((x) => effDate(x) === d && !(x.attempt === 1 && paused.has(x.key)) && !settled.has(x.key)).sort((a, b) => a.priority - b.priority || b.attempt - a.attempt);
     for (const job of jobs) {
       // pre-debit top-up: if the reserve is short (e.g. a bill came in higher than
       // forecast), move the gap from the bank, still never below the living floor
@@ -756,6 +843,9 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
       }
     }
 
+    // 6. what the user did on the phone today
+    db += applyActions(d);
+
     days.push({ date: d, open, close: bank, credits: cr, debits: db, failures: fails, pending, reserve: wallet.reserve, spendable: wallet.spendable });
     if (daily[d]) {
       daily[d].reserve = wallet.reserve;
@@ -772,7 +862,7 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
   }
 
   const end = haltedAt ?? spec.end;
-  const allDues = dues.filter((x) => x.attempt === 1).map((x) => ({ mandateId: x.mandateId, date: effDate(x), amount: x.amount })).sort((a, b) => a.date.localeCompare(b.date));
+  const allDues = dues.filter((x) => x.attempt === 1 && !settled.has(x.key)).map((x) => ({ mandateId: x.mandateId, date: effDate(x), amount: x.amount })).sort((a, b) => a.date.localeCompare(b.date));
   return {
     spec,
     days,
@@ -793,5 +883,6 @@ export function runOn(spec: WorldSpec, off: WorldRun, opts: RunOnOptions): OnRun
     spendHeldBack: heldBack,
     spendHeldBackForRent: heldBackForRent,
     detectedCommitments: cm.detected,
+    ...(results.length ? { actions: results } : {}),
   };
 }

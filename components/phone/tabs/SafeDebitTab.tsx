@@ -2,11 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { SimView, UpcomingDue } from "@/lib/sim";
+import { friendsOf } from "@/lib/sim/story";
 import { inr, shortDate } from "@/lib/format";
 import { setSimFlags } from "@/lib/supabase/sim";
-import { speak, startRecording, type Recording } from "@/lib/voice/client";
+import { speak } from "@/lib/voice/client";
+import type { ActionResult, UserAction } from "@/lib/actions/types";
+import type { Intent } from "@/lib/pay/resolve";
 import type { Lang } from "@/lib/voice/templates";
-import { Icon, SectionTitle, Sheet, Skeleton, setPref, usePref } from "../ui";
+import Goals from "../Goals";
+import InsightsCard from "../InsightsCard";
+import { AskBar, useAsk, useMic } from "../useAsk";
+import { SectionTitle, Skeleton } from "../ui";
 
 const TYPE_LABEL: Record<string, string> = { EMI: "EMI", SIP: "SIP", insurance: "Insurance", utility: "Bill", subscription: "Subscription" };
 const CHIP: Record<NonNullable<UpcomingDue["status"]>, { label: string; cls: string }> = {
@@ -17,7 +23,17 @@ const CHIP: Record<NonNullable<UpcomingDue["status"]>, { label: string; cls: str
 };
 const KIND: Record<string, string> = { rent: "Rent", house_help: "House help", family_support: "Money home", other: "Regular payment" };
 
-export default function SafeDebitTab({ view, lang, voiceOn, focusAsk }: { view: SimView | null; lang: Lang; voiceOn: boolean; focusAsk: number }) {
+type Props = {
+  view: SimView | null;
+  lang: Lang;
+  voiceOn: boolean;
+  focusAsk: number;
+  act: (a: UserAction) => Promise<ActionResult>;
+  /** a request to pay, split or save: opens the confirmation sheet (null = listen first) */
+  onIntent: (i: Intent | null) => void;
+};
+
+export default function SafeDebitTab({ view, lang, voiceOn, focusAsk, act, onIntent }: Props) {
   const askRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focusAsk) askRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -65,6 +81,9 @@ export default function SafeDebitTab({ view, lang, voiceOn, focusAsk }: { view: 
           <p className="mt-3 text-[11px] text-muted">Reserve lives in your Paytm Wallet. Forecaster: {sd.forecaster === "ai" ? "AI" : "Rules"}</p>
         </div>
       )}
+
+      <InsightsCard view={view} />
+      {sd?.active && <Goals view={view} act={act} onNew={() => onIntent({ kind: "goal" })} />}
 
       <div className="card p-4">
         <SectionTitle>Upcoming dues · next 30 days</SectionTitle>
@@ -147,96 +166,64 @@ export default function SafeDebitTab({ view, lang, voiceOn, focusAsk }: { view: 
       )}
 
       <div ref={askRef}>
-        <AskSafeDebit lang={lang} voiceOn={voiceOn} />
+        <AskSafeDebit friend={friendsOf(view.run, view.simDate)[0]} lang={lang} voiceOn={voiceOn} onIntent={onIntent} />
       </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-type Msg = { role: "user" | "bot"; text: string; meta?: string };
+type Msg = { role: "user" | "bot"; text: string; meta?: string; list?: { date: string; name: string; amount: number }[] };
 const SUGGESTIONS: Record<Lang, string[]> = {
-  en: ["Can I spend ₹3,000 on shopping this weekend?", "Will my EMI go through this month?", "How much is kept safe for my dues?"],
-  hi: ["क्या मैं इस वीकेंड 3,000 रुपये खर्च कर सकता हूँ?", "क्या इस महीने मेरी EMI कट जाएगी?", "मेरी किस्तों के लिए कितना पैसा सुरक्षित है?"],
-  kn: ["ಈ ವಾರಾಂತ್ಯ ನಾನು 3,000 ರೂಪಾಯಿ ಖರ್ಚು ಮಾಡಬಹುದೇ?", "ಈ ತಿಂಗಳು ನನ್ನ EMI ಪಾವತಿಯಾಗುತ್ತದೆಯೇ?", "ನನ್ನ ಪಾವತಿಗಳಿಗೆ ಎಷ್ಟು ಹಣ ಮೀಸಲಿದೆ?"],
+  en: ["Can I spend ₹3,000 on shopping this weekend?", "How much did I spend on Swiggy last month?", "Will my EMI go through this month?", "How much is kept safe for my dues?", "Send ₹500 to {friend} for dinner"],
+  hi: ["क्या मैं इस वीकेंड 3,000 रुपये खर्च कर सकता हूँ?", "पिछले महीने Swiggy पर कितना खर्च हुआ?", "क्या इस महीने मेरी EMI कट जाएगी?", "मेरी किस्तों के लिए कितना पैसा सुरक्षित है?", "{friend} को डिनर के लिए 500 रुपये भेजो"],
+  kn: ["ಈ ವಾರಾಂತ್ಯ ನಾನು 3,000 ರೂಪಾಯಿ ಖರ್ಚು ಮಾಡಬಹುದೇ?", "ಕಳೆದ ತಿಂಗಳು Swiggy ಗೆ ಎಷ್ಟು ಖರ್ಚಾಯಿತು?", "ಈ ತಿಂಗಳು ನನ್ನ EMI ಪಾವತಿಯಾಗುತ್ತದೆಯೇ?", "ನನ್ನ ಪಾವತಿಗಳಿಗೆ ಎಷ್ಟು ಹಣ ಮೀಸಲಿದೆ?", "{friend} ಗೆ ಊಟಕ್ಕೆ 500 ರೂಪಾಯಿ ಕಳುಹಿಸಿ"],
 };
 
-function AskSafeDebit({ lang, voiceOn }: { lang: Lang; voiceOn: boolean }) {
+function AskSafeDebit({ friend, lang, voiceOn, onIntent }: { friend?: string; lang: Lang; voiceOn: boolean; onIntent: (i: Intent) => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState<"listening" | "thinking" | null>(null);
-  const [rec, setRec] = useState<Recording | null>(null);
-  const [explain, setExplain] = useState(false);
-  const micOk = usePref("sd_mic_explained") === "yes";
+  const [busy, setBusy] = useState(false);
+  const ask = useAsk(lang);
   const endRef = useRef<HTMLDivElement>(null);
   // braces matter: scrollIntoView returns a Promise in newer browsers, and an effect must not return one
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (msgs.length) endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [msgs]);
 
-  const ask = async (payload: { text?: string; audio?: string }) => {
-    setBusy("thinking");
+  const add = (...m: Msg[]) => setMsgs((all) => [...all, ...m]);
+  const fail = (text: string) => add({ role: "bot", text, meta: "error" });
+  const send = async (p: { text?: string; audio?: string }) => {
+    if (busy) return;
+    if (p.text) add({ role: "user", text: p.text });
+    setBusy(true);
     try {
-      const r = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...payload, lang, mime: "audio/wav" }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error ?? "Something went wrong");
-      setMsgs((m) => [...m.filter((x) => x.text !== "…"), ...(payload.audio ? [{ role: "user" as const, text: j.transcript }] : []), { role: "bot", text: j.answer, meta: `${j.tool}${j.source === "template" ? " · exact answer" : ""}` }]);
-      if (voiceOn) speak(j.answer, j.lang).catch(() => {});
-    } catch (e) {
-      setMsgs((m) => [...m.filter((x) => x.text !== "…"), { role: "bot", text: e instanceof Error ? e.message : String(e), meta: "error" }]);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const sendText = (q: string) => {
-    const t = q.trim();
-    if (!t || busy) return;
-    setMsgs((m) => [...m, { role: "user", text: t }]);
-    setText("");
-    ask({ text: t });
-  };
-
-  const mic = async () => {
-    if (busy === "thinking") return;
-    if (rec) {
-      setRec(null);
-      try {
-        const { base64, seconds } = await rec.stop();
-        if (seconds < 0.6) {
-          setBusy(null);
-          return;
-        }
-        setMsgs((m) => [...m, { role: "user", text: "…" }]);
-        await ask({ audio: base64 });
-      } catch (e) {
-        setBusy(null);
-        setMsgs((m) => [...m, { role: "bot", text: `Couldn't use the recording: ${e instanceof Error ? e.message : e}`, meta: "error" }]);
+      const r = await ask(p);
+      if (p.audio) add({ role: "user", text: r.transcript });
+      if (r.kind === "intent") {
+        add({ role: "bot", text: "Please check the details and confirm." });
+        onIntent(r.intent);
+      } else {
+        add({ role: "bot", text: r.answer, list: r.list, meta: `${r.tool}${r.source === "template" ? " · exact answer" : ""}` });
+        if (voiceOn) speak(r.answer, r.lang).catch(() => {});
       }
-      return;
-    }
-    if (!micOk) {
-      setExplain(true);
-      return;
-    }
-    try {
-      setRec(await startRecording());
-      setBusy("listening");
     } catch (e) {
-      setMsgs((m) => [...m, { role: "bot", text: `Microphone not available: ${e instanceof Error ? e.message : e}. On iPhone: Settings > Safari > Microphone, or allow it when asked.`, meta: "error" }]);
+      fail(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   };
+  const mic = useMic((audio) => send({ audio }), fail);
 
   return (
     <div className="card p-4">
       <SectionTitle>Ask SafeDebit</SectionTitle>
-      <p className="-mt-1 mb-3 text-xs text-muted">Ask by voice in English, ಕನ್ನಡ or हिन्दी. Answers come from SafeDebit&apos;s own numbers.</p>
+      <p className="-mt-1 mb-3 text-xs text-muted">Ask, pay or save by voice in English, ಕನ್ನಡ or हिन्दी. Every number comes from SafeDebit&apos;s own calculations.</p>
 
       <div className="max-h-80 space-y-2 overflow-y-auto">
         {msgs.length === 0 && (
           <div className="flex flex-wrap gap-2">
-            {SUGGESTIONS[lang].map((s) => (
-              <button key={s} onClick={() => sendText(s)} className="rounded-full bg-mist px-3 py-1.5 text-left text-xs font-medium text-navy">
+            {SUGGESTIONS[lang].flatMap((s) => (s.includes("{friend}") ? (friend ? [s.replace("{friend}", friend)] : []) : [s])).map((s) => (
+              <button key={s} onClick={() => send({ text: s })} className="rounded-full bg-mist px-3 py-1.5 text-left text-xs font-medium text-navy">
                 {s}
               </button>
             ))}
@@ -246,60 +233,27 @@ function AskSafeDebit({ lang, voiceOn }: { lang: Lang; voiceOn: boolean }) {
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${m.role === "user" ? "rounded-br-md bg-sky text-white" : m.meta === "error" ? "rounded-bl-md bg-bad/10 text-bad" : "rounded-bl-md bg-page text-ink"}`}>
               {m.text}
+              {m.list && (
+                <ul className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-xs">
+                  {m.list.map((t, k) => (
+                    <li key={k} className="flex justify-between gap-4">
+                      <span className="truncate">
+                        {shortDate(t.date)} · {t.name}
+                      </span>
+                      <b>{inr(t.amount)}</b>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {m.meta && m.meta !== "error" && <span className="mt-0.5 block text-[10px] opacity-60">{m.meta}</span>}
             </div>
           </div>
         ))}
-        {busy === "thinking" && <p className="text-xs text-muted">SafeDebit is checking your numbers…</p>}
+        {busy && <p className="text-xs text-muted">SafeDebit is checking your numbers…</p>}
         <div ref={endRef} />
       </div>
-
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          onClick={mic}
-          aria-label={rec ? "Stop and send" : "Ask by voice"}
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white shadow ${rec ? "animate-pulse bg-bad" : "bg-sky"}`}
-        >
-          <Icon name={rec ? "send" : "mic"} className="h-6 w-6" />
-        </button>
-        <form
-          className="flex flex-1 items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendText(text);
-          }}
-        >
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={rec ? "Listening… tap to send" : "Or type a question"}
-            className="h-12 min-w-0 flex-1 rounded-full border border-slate-200 bg-page px-4 text-sm outline-none focus:border-sky"
-          />
-          <button type="submit" disabled={!text.trim() || !!busy} aria-label="Send" className="flex h-12 w-12 items-center justify-center rounded-full bg-navy text-white disabled:opacity-30">
-            <Icon name="send" className="h-5 w-5" />
-          </button>
-        </form>
-      </div>
-
-      <Sheet open={explain} onClose={() => setExplain(false)} title="Use your microphone?">
-        <p className="text-sm text-ink">SafeDebit needs your microphone to hear your question. Your voice is sent only to turn speech into text, and is not stored.</p>
-        <p className="mt-2 text-xs text-muted">Your iPhone will ask for permission next. Tap Allow.</p>
-        <button
-          onClick={async () => {
-            setPref("sd_mic_explained", "yes");
-            setExplain(false);
-            try {
-              setRec(await startRecording());
-              setBusy("listening");
-            } catch (e) {
-              setMsgs((m) => [...m, { role: "bot", text: `Microphone not available: ${e instanceof Error ? e.message : e}`, meta: "error" }]);
-            }
-          }}
-          className="mt-4 w-full rounded-2xl bg-sky py-3 font-bold text-white"
-        >
-          Continue
-        </button>
-      </Sheet>
+      <AskBar mic={mic} busy={busy} onText={(text) => send({ text })} placeholder="Or type a question" />
+      {mic.sheet}
     </div>
   );
 }

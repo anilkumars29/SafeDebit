@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { recordDecision, useSimulation } from "@/lib/supabase/sim";
+import { recordAction, recordDecision, useSimulation } from "@/lib/supabase/sim";
 import type { PingPayload, SimEvent } from "@/lib/supabase/types";
 import { useWorld } from "@/lib/useWorld";
 import { playChime, voiceAlertsEnabled } from "@/lib/audio";
@@ -9,6 +9,9 @@ import { prefetch, speak, stopSpeaking } from "@/lib/voice/client";
 import { voiceLinesFor, type Lang } from "@/lib/voice/templates";
 import type { Offer } from "@/lib/sim";
 import { shortDate } from "@/lib/format";
+import type { ActionResult, UserAction } from "@/lib/actions/types";
+import type { Intent } from "@/lib/pay/resolve";
+import PayFlow from "./PayFlow";
 import Toast, { type ToastData } from "./Toast";
 import { Icon, usePref } from "./ui";
 import HomeTab from "./tabs/HomeTab";
@@ -39,6 +42,8 @@ export default function PhoneApp() {
   const [focusHistory, setFocusHistory] = useState<HistoryFocus | null>(null);
   const [paceSeen, setPaceSeen] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
+  // the open pay / split / goal sheet; the number makes every request start fresh
+  const [flow, setFlow] = useState<{ n: number; intent: Intent | null } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((t: ToastData) => {
@@ -57,6 +62,7 @@ export default function PhoneApp() {
         spoken.current.clear();
         setPaceSeen(null);
         setTab("home");
+        setFlow(null);
         setReplay((n) => n + 1);
         return;
       }
@@ -70,7 +76,20 @@ export default function PhoneApp() {
   );
 
   const { state, status } = useSimulation(onEvent);
-  const { view, scenarioKey } = useWorld(state);
+  const { view, scenarioKey, preview } = useWorld(state);
+  const openFlow = (intent: Intent | null) => setFlow((f) => ({ n: (f?.n ?? 0) + 1, intent }));
+  const realAlerts = state?.real_alerts === true;
+  /** The only way this phone changes money: ask the simulator first, then save, then send real alerts if they are on. */
+  const act = async (a: UserAction): Promise<ActionResult> => {
+    if (!scenarioKey) throw new Error("Not connected yet");
+    // a category correction moves no money: nothing to check
+    const r = a.kind === "category_fix" ? { action: a, ok: true } : preview(a);
+    if (!r) throw new Error("SafeDebit is waiting for your answer on Home. Please answer that card first.");
+    if (!r.ok) throw new Error(r.reason === "kept_money" ? "This would use money kept for your dues." : r.reason === "reserve_first" ? "Your dues come first: this isn't safe to save right now." : "There isn't enough money for this.");
+    await recordAction(scenarioKey, a);
+    if (realAlerts) fetch("/api/alerts/dispatch", { method: "POST" }).catch(() => {});
+    return r;
+  };
 
   // language: chosen in Settings for this scenario, else the persona's own language
   const chosen = usePref(scenarioKey ? `sd_lang:${scenarioKey}` : "sd_lang:none") as Lang | null;
@@ -176,12 +195,14 @@ export default function PhoneApp() {
       </header>
 
       <main key={tab} className="animate-fade flex-1 px-4 pb-28 pt-4">
-        {tab === "home" && <HomeTab view={view} offers={offers} onDecide={decide} go={go} onAsk={() => { setFocusAsk((n) => n + 1); go("safedebit"); }} voiceOn={voiceOn} pace={pace && paceSeen !== paceKey ? pace : undefined} onPaceSeen={() => setPaceSeen(paceKey)} onShowSpending={(from) => { go("history"); setFocusHistory({ filter: "Debits", from }); }} />}
-        {tab === "safedebit" && <SafeDebitTab view={view} lang={lang} voiceOn={voiceOn} focusAsk={focusAsk} />}
-        {tab === "history" && <HistoryTab view={view} focus={focusHistory} />}
+        {tab === "home" && <HomeTab view={view} offers={offers} onDecide={decide} go={go} onAsk={() => { setFocusAsk((n) => n + 1); go("safedebit"); }} voiceOn={voiceOn} pace={pace && paceSeen !== paceKey ? pace : undefined} onPaceSeen={() => setPaceSeen(paceKey)} onShowSpending={(from) => { go("history"); setFocusHistory({ filter: "Debits", from }); }} onPay={() => openFlow(null)} act={act} />}
+        {tab === "safedebit" && <SafeDebitTab view={view} lang={lang} voiceOn={voiceOn} focusAsk={focusAsk} act={act} onIntent={openFlow} />}
+        {tab === "history" && <HistoryTab view={view} focus={focusHistory} act={act} />}
         {tab === "settings" && <SettingsTab view={view} lang={lang} scenarioKey={scenarioKey} voiceOn={voiceOn} showToast={showToast} />}
         <p className="pt-6 text-center text-[11px] text-muted">Prototype for Paytm Build for India</p>
       </main>
+
+      {flow && view && <PayFlow key={flow.n} view={view} lang={lang} voiceOn={voiceOn} intent={flow.intent} onClose={() => setFlow(null)} act={act} />}
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] border-t border-slate-100 bg-white/95 backdrop-blur">
         <ul className="grid grid-cols-4 pt-1.5">
