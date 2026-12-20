@@ -44,7 +44,7 @@ try {
   await sb.from("sim_state").update({ scenario_id: KEY, sim_date: `${ym}-20`, safedebit_on: true, decision_mode: "ask", forecaster: "ai" }).eq("id", 1);
   await sb.from("alert_log").insert({ alert_key: `${KEY}|herotest|push`, channel: "push", status: "sent" });
   const ph = await page(`${base}/app`, 390, 844, true), pn = await page(`${base}/panel`, 1440, 1500, false);
-  check("pages load", (await ph.has("Priya")) && (await pn.has("Main demo")));
+  check("pages load", (await ph.has("Priya")) && (await pn.has("12. Priya")));
   check("restart: day 1", (await pn.click("Restart story")) && (await pn.until(async () => (await state()).sim_date === `${ym}-01`)));
   check("restart clears the sent-alert log", await pn.until(async () => (await sb.from("alert_log").select("id").like("alert_key", `${KEY}|%`)).data.length === 0));
   check("badges 1-8 (8 twice)", (await pn.until(async () => (await pn.js(`return [...document.querySelectorAll("button[title] > span.rounded-full[title]")].map(e=>e.textContent+":"+e.parentElement.firstChild.textContent).join()`)) === "1:1,2:2,3:5,4:6,5:7,6:9,7:14,8:15,8:20")));

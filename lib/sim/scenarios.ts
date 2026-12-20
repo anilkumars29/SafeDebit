@@ -1,4 +1,4 @@
-// The 12 one-click demo scenarios (the hero story first, then the 11 single-topic ones). Each builds a WorldSpec for a given demo
+// The 12 one-click demo scenarios (11 single-topic ones, then the full story). Each builds a WorldSpec for a given demo
 // month (the current calendar month in the live demo; any month in tests).
 
 import { addDays, addMonths, dateIn, firstDay, lastDay, nextWeekday, prevWeekday, type ISODate, type YearMonth } from "./dates";
@@ -17,7 +17,6 @@ import {
 } from "./types";
 
 export const SCENARIO_IDS = [
-  "hero_demo",
   "normal_month",
   "runs_out_early",
   "salary_late",
@@ -29,6 +28,7 @@ export const SCENARIO_IDS = [
   "new_autopay_check",
   "bridge_repaid",
   "bridge_not_allowed",
+  "hero_demo",
 ] as const;
 export type ScenarioId = (typeof SCENARIO_IDS)[number];
 
@@ -56,7 +56,7 @@ export type ScenarioDef = {
   /** what we expect with SafeDebit ON (rule forecaster) */
   expectedOn: string;
   build: (demoMonth: YearMonth) => WorldSpec;
-  /** the one-story demo: highlighted on the panel, with numbered story moments */
+  /** the full-story scenario: numbered story moments, Next moment and Restart story on the panel */
   hero?: boolean;
 };
 
@@ -146,82 +146,12 @@ const buy = (date: ISODate, amount: number, counterparty: string, category: OneO
 
 export const SCENARIOS: ScenarioDef[] = [
   {
-    // Only Priya's inputs are set here (income, dues, purchases, one repayment from a friend).
-    // Every alert, offer and payment in the story is the engine's and the AI's own reaction.
-    id: "hero_demo",
-    hero: true,
-    expectedOn: "Nothing fails: a small bridge covers the late salary and is repaid on the 7th, rent goes through, SIP and insurance are paid from the reserve.",
-    n: 12,
-    title: "Priya: the full story",
-    story: "Late salary, rent by hand, a phone on EMI and a shopping weekend: every SafeDebit feature in one month.",
-    personaName: "Priya",
-    personaLine: "Software tester, Bengaluru · ₹45,000 salary",
-    keyDates: [
-      { day: 1, label: "Salary missing (usually ₹45,000)" },
-      { day: 5, label: "EMI ₹8,500" },
-      { day: 6, label: "Rent ₹12,000 (UPI to landlord)" },
-      { day: 7, label: "Salary ₹45,000 (late)" },
-      { day: 9, label: "Phone EMI request ₹8,900/month" },
-      { day: 15, label: "SIP ₹3,000" },
-      { day: 20, label: "Insurance ₹2,400" },
-    ],
-    expected: {
-      summary: "EMI bounces on the 5th, rent fails on the 6th, then SIP (15th) and insurance (20th) bounce too.",
-      failures: [
-        { type: "EMI", day: 5 },
-        { type: "SIP", day: 15 },
-        { type: "insurance", day: 20 },
-      ],
-    },
-    build: (ym) => {
-      const sat = nextWeekday(at(ym, 7), 6); // the first weekend after the late salary: 7th-13th
-      const sun = addDays(sat, 1);
-      return world(
-        ym,
-        {
-          id: "priya-story",
-          name: "Priya",
-          city: "Bengaluru",
-          language: "kn",
-          occupation: "Software tester",
-          income: { kind: "salary", amount: 45000, payDay: 1, employer: "Nimbus Softech Pvt Ltd", moved: { [ym]: 7 } },
-          openingBalance: 8000,
-        },
-        {
-          mandates: [
-            mandate("story-emi", "EMI", "Sahyog Finance: Personal Loan", 8500, 5, "enach"),
-            mandate("story-power", "utility", "BESCOM Electricity", [1500, 1200, 1900], 11),
-            mandate("story-sip", "SIP", "Arka Mutual Fund: Flexi Cap SIP", 3000, 15),
-            mandate("story-ins", "insurance", "Suraksha Health Insurance", 2400, 20),
-            mandate("story-ott", "subscription", "Netflix", 199, 24),
-          ],
-          handPaid: [handPaid("story-rent", "rent", "Lakshmamma K", 12000, 3, 6, { [ym]: 6 })],
-          monthEnd: [6000, 9000],
-          oneOffs: [
-            { date: at(ym, 6), amount: 10400, direction: "credit", category: "transfer", counterparty: "Sneha R", channel: "upi_person", note: "Repaid her share of a trip" },
-            buy(sat, 7800, "Myntra", "shopping", "card", "Weekend sale"),
-            buy(sun, 2650, "Toit Brewpub", "food", "upi_merchant", "Dinner with friends"),
-            buy(sun, 24990, "Croma", "shopping", "card", "Smart TV, weekend sale"),
-          ],
-          events: [
-            {
-              date: at(ym, 9),
-              type: "new_mandate_requested",
-              payload: { payee: "PhoneKart: Smartphone EMI", type: "EMI", amount: 8900, frequency: "monthly", dueDay: 9, tenureMonths: 9, method: "upi_autopay" },
-            },
-          ],
-          anchors: [hard(at(ym, 0, -1), 6000), hard(at(ym, 4), 1600), hard(at(ym, 15), 1900), hard(at(ym, 20), 1300)],
-        },
-      );
-    },
-  },
-  {
     id: "normal_month",
     expectedOn: "No failures; dues paid from the reserve.",
     n: 1,
     title: "A normal month",
     story: "Salary on the 1st, rent by hand, EMI, SIP and power bill all clear comfortably.",
-    personaName: "Priya",
+    personaName: "Asha",
     personaLine: "Software tester, Bengaluru · ₹45,000 salary",
     keyDates: [
       { day: 1, label: "Salary ₹45,000" },
@@ -236,7 +166,7 @@ export const SCENARIOS: ScenarioDef[] = [
         ym,
         {
           id: "priya",
-          name: "Priya",
+          name: "Asha",
           city: "Bengaluru",
           language: "kn",
           occupation: "Software tester",
@@ -702,6 +632,76 @@ export const SCENARIOS: ScenarioDef[] = [
           anchors: [hard(at(ym, 25, -2), 400), hard(at(ym, 18, -1), 2200), hard(at(ym, 18), 2600)],
         },
       ),
+  },
+  {
+    // Only Priya's inputs are set here (income, dues, purchases, one repayment from a friend).
+    // Every alert, offer and payment in the story is the engine's and the AI's own reaction.
+    id: "hero_demo",
+    hero: true,
+    expectedOn: "Nothing fails: a small bridge covers the late salary and is repaid on the 7th, rent goes through, SIP and insurance are paid from the reserve.",
+    n: 12,
+    title: "The full story",
+    story: "Late salary, rent by hand, a phone on EMI and a shopping weekend: every SafeDebit feature in one month.",
+    personaName: "Priya",
+    personaLine: "Software tester, Bengaluru · ₹45,000 salary",
+    keyDates: [
+      { day: 1, label: "Salary missing (usually ₹45,000)" },
+      { day: 5, label: "EMI ₹8,500" },
+      { day: 6, label: "Rent ₹12,000 (UPI to landlord)" },
+      { day: 7, label: "Salary ₹45,000 (late)" },
+      { day: 9, label: "Phone EMI request ₹8,900/month" },
+      { day: 15, label: "SIP ₹3,000" },
+      { day: 20, label: "Insurance ₹2,400" },
+    ],
+    expected: {
+      summary: "EMI bounces on the 5th, rent fails on the 6th, then SIP (15th) and insurance (20th) bounce too.",
+      failures: [
+        { type: "EMI", day: 5 },
+        { type: "SIP", day: 15 },
+        { type: "insurance", day: 20 },
+      ],
+    },
+    build: (ym) => {
+      const sat = nextWeekday(at(ym, 7), 6); // the first weekend after the late salary: 7th-13th
+      const sun = addDays(sat, 1);
+      return world(
+        ym,
+        {
+          id: "priya-story",
+          name: "Priya",
+          city: "Bengaluru",
+          language: "kn",
+          occupation: "Software tester",
+          income: { kind: "salary", amount: 45000, payDay: 1, employer: "Nimbus Softech Pvt Ltd", moved: { [ym]: 7 } },
+          openingBalance: 8000,
+        },
+        {
+          mandates: [
+            mandate("story-emi", "EMI", "Sahyog Finance: Personal Loan", 8500, 5, "enach"),
+            mandate("story-power", "utility", "BESCOM Electricity", [1500, 1200, 1900], 11),
+            mandate("story-sip", "SIP", "Arka Mutual Fund: Flexi Cap SIP", 3000, 15),
+            mandate("story-ins", "insurance", "Suraksha Health Insurance", 2400, 20),
+            mandate("story-ott", "subscription", "Netflix", 199, 24),
+          ],
+          handPaid: [handPaid("story-rent", "rent", "Lakshmamma K", 12000, 3, 6, { [ym]: 6 })],
+          monthEnd: [6000, 9000],
+          oneOffs: [
+            { date: at(ym, 6), amount: 10400, direction: "credit", category: "transfer", counterparty: "Sneha R", channel: "upi_person", note: "Repaid her share of a trip" },
+            buy(sat, 7800, "Myntra", "shopping", "card", "Weekend sale"),
+            buy(sun, 2650, "Toit Brewpub", "food", "upi_merchant", "Dinner with friends"),
+            buy(sun, 24990, "Croma", "shopping", "card", "Smart TV, weekend sale"),
+          ],
+          events: [
+            {
+              date: at(ym, 9),
+              type: "new_mandate_requested",
+              payload: { payee: "PhoneKart: Smartphone EMI", type: "EMI", amount: 8900, frequency: "monthly", dueDay: 9, tenureMonths: 9, method: "upi_autopay" },
+            },
+          ],
+          anchors: [hard(at(ym, 0, -1), 6000), hard(at(ym, 4), 1600), hard(at(ym, 15), 1900), hard(at(ym, 20), 1300)],
+        },
+      );
+    },
   },
 ];
 

@@ -27,7 +27,7 @@ describe("when the spending heads-up fires", () => {
     }
   });
 
-  it("never fires for Priya's normal month", () => {
+  it("never fires for Asha's normal month", () => {
     for (const ym of months) expect(events("normal_month", ym), ym).toEqual([]);
   });
 

@@ -308,21 +308,6 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
             {SCENARIOS.map((sc) => {
               const active = sc.id === scenarioId;
-              if (sc.hero)
-                return (
-                  <button
-                    key={sc.id}
-                    onClick={() => pickScenario(sc.id)}
-                    disabled={busy === "scenario"}
-                    className={`col-span-full flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border-2 border-sky p-4 text-left transition disabled:opacity-50 ${active ? "bg-gradient-to-r from-navy to-sky text-white shadow-md" : "bg-mist hover:bg-sky/20"}`}
-                  >
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${active ? "bg-white text-navy" : "bg-sky text-white"}`}>★ Main demo</span>
-                    <span className="text-lg font-extrabold">
-                      {sc.n}. {sc.title}
-                    </span>
-                    <span className={`text-sm ${active ? "text-white/90" : "text-slate-600"}`}>{sc.story}</span>
-                  </button>
-                );
               return (
                 <button
                   key={sc.id}

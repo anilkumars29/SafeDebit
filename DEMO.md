@@ -6,7 +6,7 @@ Amounts are for **December 2026**. The story works in other months too, but some
 
 ## Before you go on (5 minutes earlier)
 
-1. Laptop: click the highlighted card **12. Priya: the full story**. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**.
+1. Laptop: click the last card, **12. Priya: the full story**. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**.
 2. iPhone: open the app. Settings → language **ಕನ್ನಡ**, then turn voice alerts on. Volume up, silent mode off.
 3. Run the whole story once. This also loads the voice audio, so it plays without a wait later.
 4. Open **/judge** in a second browser tab.

@@ -174,8 +174,10 @@ describe("panel helpers", () => {
     expect(storyOutcome(m[1], halted).text).toBe("Waiting for the phone.");
   });
 
-  it("is the first card and the default scenario", () => {
-    expect(SCENARIOS[0]).toMatchObject({ id: ID, n: 12, hero: true });
+  it("is the last card, number 12, and the default scenario", () => {
+    expect(SCENARIOS.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(new Set(SCENARIOS.map((s) => s.personaName)).size).toBe(12);
+    expect(SCENARIOS[11]).toMatchObject({ id: ID, n: 12, hero: true });
     expect(DEFAULT_SCENARIO).toBe(ID);
     expect(parseScenarioRef("baseline").id).toBe(ID);
     expect(simulate(scenarioRef(ID, "2026-12"), "2026-12-05", "on", AI).safedebit!.eventsToday.some((e) => e.type === "mandate_paid_from_reserve")).toBe(true);

@@ -26,7 +26,7 @@ All scenarios run in the current month (December 2026). "Day 5" means 5 December
 12. User decisions switch: Ask on phone (offers wait for your tap) or Auto-accept.
 13. Forecaster switch: Rules or AI.
 14. Send real alerts switch: Off or On (real push and Gmail).
-15. 12 scenario cards: each loads its person at day 1 and clears old decisions. The first, highlighted card is the main demo (Group M), with Next moment and Restart story buttons.
+15. 12 scenario cards: each loads its person at day 1 and clears old decisions. Card 12, Priya, is the full story (Group M), with Next moment and Restart story buttons.
 16. −1, +1, +7 and Play/Pause move the date; you can also click a day in the timeline or in the chart.
 17. OFF → ON comparison tiles: AutoPays failed, EMI/insurance failed, bounce charges, bridges used, spending held back.
 18. Timeline with coloured dots per event and a failure risk % under each due date (ON only).
@@ -134,7 +134,7 @@ Each test has two parts: first the OFF world (what happens without SafeDebit), t
 
 **If not, in every scenario:** tell me the scenario number, the day, and what the tile or card showed instead.
 
-### B1. Priya: A normal month
+### B1. Asha: A normal month
 - **OFF:** nothing fails. AutoPays failed is 0, bounce charges ₹0.
 - **ON:**
   - Day 1, phone card: "We found a regular payment: ₹12,000 to Lakshmamma K … Is this your rent?" Tap **Yes**.
@@ -649,7 +649,7 @@ This alert is only a friendly message. It never blocks a spend and never changes
 
 ### L6. Quiet when the month is normal
 - **Do:**
-  - Click scenario **1. Priya** and tap **Yes** on the rent card.
+  - Click scenario **1. Asha** and tap **Yes** on the rent card.
   - Click **▶ Play** and let the month finish.
 - **Pass:** no Spending heads-up card and no yellow dot all month.
 - **If not:** tell me the day it appeared.
@@ -688,7 +688,7 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 **Start:** laptop on /panel, phone on Home. Set **SafeDebit ON**, **Ask on phone**, **AI**, **Send real alerts: Off**. Amounts below are for December 2026. Some change a little in other months.
 
 ### M1. The card and Restart
-1. Click the wide, highlighted card **12. Priya: the full story**.
+1. Click the last card, **12. Priya: the full story**.
 2. **Pass:** the date is 1 December. The timeline has badges 1 to 8 on days 1, 2, 5, 6, 7, 9, 14, 15 and 20 (badge 8 is on both 15 and 20). Pointing at a badge shows its label.
 3. **Pass:** the panel says "Waiting for the phone…" and **Next moment ⏭** is greyed out.
 
@@ -739,7 +739,7 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 
 1. On the panel, set **Send real alerts: Off**. Check that the switch is not red.
 2. Set **SafeDebit ON**, **Ask on phone** and **AI**.
-3. Click the highlighted card **12. Priya: the full story**, then **↺ Restart story**. The date shows day 1, and its sent alerts are cleared.
+3. Click the last card, **12. Priya: the full story**, then **↺ Restart story**. The date shows day 1, and its sent alerts are cleared.
 4. On the phone, Settings → language **ಕನ್ನಡ** (Priya's default).
 5. Swipe the SafeDebit app away and reopen it.
 6. To send push and Gmail alerts again for another scenario, tell me "reset done" and I'll clear its alert log.
