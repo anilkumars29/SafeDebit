@@ -7,6 +7,7 @@ import { disableVoice, unlockAudio } from "@/lib/audio";
 import { currentPush, disablePush, enablePush, pushSupport, speak } from "@/lib/voice/client";
 import { LANG_NAME, LANGS, testLine, type Lang } from "@/lib/voice/templates";
 import type { ToastData } from "../Toast";
+import { LABELS, useAiLabels } from "../../ai/chips";
 import { Icon, Sheet, Toggle, setPref, usePref } from "../ui";
 
 type Props = { view: SimView | null; lang: Lang; scenarioKey: string | null; voiceOn: boolean; showToast: (t: ToastData) => void };
@@ -31,6 +32,7 @@ export default function SettingsTab({ view, lang, scenarioKey, voiceOn, showToas
   const [busy, setBusy] = useState<string | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
   const consent = usePref("sd_consent");
+  const labels = useAiLabels();
   const support = typeof window === "undefined" ? "unsupported" : pushSupport();
 
   useEffect(() => {
@@ -133,6 +135,10 @@ export default function SettingsTab({ view, lang, scenarioKey, voiceOn, showToas
       </div>
 
       <div className="card px-4">
+        <Row icon="shield" title="Show AI labels" sub="Marks what AI did and what plain rules did">
+          <Toggle label="Show AI labels" on={labels} onChange={(v) => setPref(LABELS, v ? null : "off")} />
+        </Row>
+        <div className="border-t border-slate-100" />
         <Row icon="doc" title="What SafeDebit reads and moves" sub={consent === "yes" ? "You agreed on this device" : "Read before you rely on it"}>
           <button onClick={() => setConsentOpen(true)} className="rounded-xl bg-mist px-3 py-2 text-xs font-bold text-navy">
             Open

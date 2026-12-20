@@ -15,6 +15,19 @@ let chain: Promise<void> = Promise.resolve();
 let turn = 0; // bumped by stopSpeaking: lines queued before it are dropped
 let playing: AudioBufferSourceNode | null = null;
 
+// Who is speaking right now, for the label on the phone: Sarvam's AI voice or the phone's own
+let speaker: "ai" | "phone" | null = null;
+const watchers = new Set<() => void>();
+const setSpeaker = (s: typeof speaker) => {
+  speaker = s;
+  watchers.forEach((f) => f());
+};
+export const speakingNow = () => speaker;
+export const watchSpeaking = (f: () => void) => {
+  watchers.add(f);
+  return () => void watchers.delete(f);
+};
+
 function load(text: string, lang: Lang): Promise<AudioBuffer> {
   const key = `${lang}|${text}`;
   const hit = loaded.get(key);
@@ -59,8 +72,13 @@ export function speak(text: string, lang: Lang, english: string): Promise<void> 
     if (ac?.state === "suspended") await ac.resume().catch(() => {});
     const buf = await load(text, lang).catch(() => null);
     if (mine !== turn) return;
-    if (buf) await play(buf);
-    else await speakOnDevice(text, lang, english, () => mine === turn);
+    setSpeaker(buf ? "ai" : "phone");
+    try {
+      if (buf) await play(buf);
+      else await speakOnDevice(text, lang, english, () => mine === turn);
+    } finally {
+      setSpeaker(null);
+    }
   });
   chain = next.catch((e) => console.warn("[voice]", e));
   return chain;

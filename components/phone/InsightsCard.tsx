@@ -2,14 +2,18 @@
 
 import { useMemo } from "react";
 import type { SimView } from "@/lib/sim";
+import { forecastMark } from "@/lib/ai/explain";
 import { insightsFor } from "@/lib/ai/insights";
 import { changeText } from "@/lib/voice/phase7";
 import { inr, shortDate } from "@/lib/format";
 import { SectionTitle } from "./ui";
+import { Chips, useGlow } from "../ai/chips";
 
 /** This income cycle by category, next to the user's own usual by the same day of the cycle. */
 export default function InsightsCard({ view }: { view: SimView }) {
   const data = useMemo(() => insightsFor(view), [view]);
+  const forecast = data && forecastMark(view);
+  const glow = useGlow(`insights|${view.scenario.id}`, !!forecast);
   if (!data)
     return (
       <div className="card p-4">
@@ -21,8 +25,10 @@ export default function InsightsCard({ view }: { view: SimView }) {
   const max = Math.max(1, ...top.flatMap((c) => [c.spent, c.usual ?? 0]));
   const hasUsual = top.some((c) => c.usual !== null);
   return (
-    <div className="card p-4">
+    <div className={`card p-4 ${glow}`}>
       <SectionTitle>Insights</SectionTitle>
+      {/* the categories and the "usual" are plain sums; only what is still to come is predicted */}
+      <Chips marks={{ ai: forecast ? [forecast] : [], rules: ["spending categories"] }} />
       <div className="mb-3 rounded-xl bg-ok/10 p-3">
         <p className="text-[11px] text-[#128a55]">Safe to spend until payday{data.nextIncome ? ` (about ${shortDate(data.nextIncome)})` : ""}</p>
         <p className="text-xl font-extrabold text-navy">{inr(data.safeToSpend)}</p>

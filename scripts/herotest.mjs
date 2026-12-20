@@ -58,7 +58,13 @@ try {
   check("restart clears the sent-alert log", await pn.until(async () => (await sb.from("alert_log").select("id").like("alert_key", `${KEY}|%`)).data.length === 0));
   check("badges 1-10 (8 twice)", (await pn.until(async () => (await pn.js(`return [...document.querySelectorAll("button[title] > span.rounded-full[title]")].map(e=>e.textContent+":"+e.parentElement.firstChild.textContent).join()`)) === "1:1,2:2,3:5,4:6,5:7,6:9,7:14,8:15,8:20,9:21,10:22")));
   check("1 phone asks about rent", await ph.has("Is this your rent?"));
-  await ph.shot("hero-1"); await pn.shot("hero-panel-1");
+  const glows = (what) => ph.until(() => ph.js(`return [...document.querySelectorAll(".ai-glow")].some(e=>e.innerText.includes(${JSON.stringify(what)}))`));
+  const chip = (p, what) => p.until(() => p.js(`return [...document.querySelectorAll(".ai-chip")].some(e=>e.innerText.replace(/\\s+/g," ").includes(${JSON.stringify(`AI ${what}`)}))`));
+  check("1 AI badges and glow: rent and shortfall", (await chip(ph, "detected rent")) && (await chip(ph, "predicted a shortfall")) && (await glows("detected rent")));
+  check("1 panel: AI strip lit, with the rent it found", (await pn.has("over 99% confident · found ₹12,000 rent")) && (await pn.until(() => pn.js(`return !!document.querySelector('[data-ai="lit"]')`))));
+  await sleep(1300); await ph.shot("hero-1"); await pn.shot("hero-panel-1"); // after the glow
+  check("1 Why? sheet", (await ph.click("detected rent")) && (await ph.has("over 99% sure this is a regular payment")) && (await ph.has("between the 3rd and 6th for 6 months")));
+  await ph.shot("ai-why"); await ph.js(`document.querySelector("[aria-label=Close]").click()`); await ph.gone("What it looked at");
   check("1 panel waits, Next moment disabled", (await pn.has("Waiting for the phone…")) && (await pn.disabled(NEXT)));
   await ph.front(); // a background tab is not allowed to start audio
   if (VOICE) check("voice on", await ph.click("Turn on voice alerts"));
@@ -66,21 +72,25 @@ try {
   check("1 tap Yes", await ph.click("Yes"));
   check("2 bridge offer", (await pn.click(NEXT)) && (await ph.has("Key Fact Statement")) && (await ph.has("₹8,549")));
   if (VOICE) check("2 moving on cuts the old voice line", await ph.until(async () => (await ph.js("return window.__a")).includes("stop")));
-  await ph.shot("hero-2");
+  check("2 AI predicted, rules decided", (await glows("predicted the shortfall")) && (await ph.has("Rule: bridge eligibility")) && (await pn.has("Day 2 · AI risk model")));
+  await ph.shot("hero-2"); await pn.shot("hero-panel-2");
   check("2 tap Accept", await ph.click("Accept"));
   check("3 EMI toast", (await pn.click(NEXT)) && (await ph.has("₹4,000 from your reserve and ₹4,500 by the Postpaid bridge")));
   await ph.shot("hero-3");
   check("3 phone shows no card from a later day", !/safe emi check|waiting for you/i.test(await ph.text()));
   check("4 rent goes through", (await pn.click(NEXT)) && (await pn.has("rent to Lakshmamma K went through")));
   check("4 Rules: rent fails", (await pn.click("Rules")) && (await pn.has("rent transfer FAILED")));
+  check("4 Rules: the AI strip is off", (await pn.has("AI off: rules only")) && (await pn.until(() => pn.js(`return !!document.querySelector('[data-ai="off"]') && !document.querySelector(".ai-chip")`))));
   await pn.shot("hero-panel-4-rules");
   check("4 AI: rent back", (await pn.click("AI")) && (await pn.has("rent to Lakshmamma K went through")));
   check("5 bridge repaid, reserve refilled", (await pn.click(NEXT)) && (await pn.has("repaid from your income")) && (await ph.has("₹16,435")));
   check("6 phone EMI unsafe", (await pn.click(NEXT)) && (await ph.has("Safe EMI check")) && (await ph.has("asked ₹8,900")));
+  check("6 the EMI check is a rule, not AI", (await ph.has("Rule: safe EMI maths")) && !(await ph.js(`return [...document.querySelectorAll(".ai-chip")].some(e=>/EMI/.test(e.innerText))`)));
   await ph.shot("hero-6");
   check("6 tap Cancel", await ph.click("Cancel"));
   check("7 heads-up", (await pn.click(NEXT)) && (await ph.has("times your usual pace")));
-  await ph.shot("hero-7");
+  check("7 AI badge and glow", (await glows("noticed faster spending")) && (await pn.has("AI spending pattern · 5.8 times")));
+  await ph.shot("hero-7"); await pn.shot("hero-panel-7");
   check("8 SIP toast", (await pn.click(NEXT)) && (await ph.has("₹3,000 SIP")));
   check("8 insurance toast", (await pn.click(NEXT)) && (await ph.has("₹2,400 insurance premium")));
   // 9 and 10: the optional moments, through the real language model
@@ -93,9 +103,14 @@ try {
   await ph.shot("p7-second");
   check("9 nothing was paid", (await sb.from("user_actions").select("id").eq("scenario_key", KEY).neq("kind", "category_fix")).data.length === 0 && (await ph.js(`document.querySelector("[aria-label=Close]").click(); return true`)));
   check("9 ₹800 is safe", (await say("Send ₹800 to Vikram for dinner")) && (await ph.has("This is safe")) && (await ph.has("vikram.n@")));
+  check("9 a known sentence is not called AI; the money forecast is", (await ph.has("Rule: known sentence")) && (await ph.has("Rule: payment safety check")) && (await chip(ph, "forecast")));
   await ph.shot("p7-confirm");
   check("9 demo PIN, then paid", (await ph.click("Pay ₹800")) && (await ph.has("Demo PIN, not your real UPI PIN")) && (await (async () => { await ph.shot("p7-pin"); return pin(); })()) && (await ph.has("₹800 paid to Vikram N")));
   check("9 panel shows it", (await pn.has("₹800 paid to Vikram N")) && (await pn.has("user · payment")) && (await ph.click("OK")));
+  check("9 an unusual sentence: the language model is named, on the phone and the panel", (await say("my buddy Vikram covered the cab yesterday so I owe him two hundred bucks, sort it out")) && (await chip(ph, "understood your request")) && (await pn.has("AI language model")));
+  await ph.shot("ai-language"); await pn.shot("ai-language-panel");
+  await ph.js(`document.querySelector("[aria-label=Close]")?.click()`);
+  check("AI labels off and on, from the panel", (await pn.js(`document.querySelector('[aria-label="AI labels off"]').click(); return true`)) && (await pn.gone("AI activity")) && (await ph.until(() => ph.js(`return !document.querySelector(".ai-chip,.rule-chip")`))) && (await pn.js(`document.querySelector('[aria-label="AI labels on"]').click(); return true`)) && (await pn.has("AI activity")) && (await ph.until(() => ph.js(`return localStorage.getItem("sd_ai_labels") === null`))));
   check("split a bill", (await say("Split ₹2,400 dinner between me, Ananya and Rohit")) && (await ph.click("keep “Rohit”")) && (await ph.click("Ask 2 people for ₹800")) && (await ph.has("Your share is ₹800")) && (await ph.click("OK")));
   if (VOICE) { // moving on drops queued lines, so let this one (it has no clip) have its turn
     const spoke = () => ph.until(async () => (await ph.js("return window.__s")).some((t) => /Rohit/.test(t)));

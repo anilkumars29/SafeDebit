@@ -10,6 +10,10 @@ import { nextStoryDate, storyMoments, storyOutcome } from "@/lib/sim/story";
 import { metrics } from "@/lib/engine/compare";
 import { useWorld } from "@/lib/useWorld";
 import { inr, shortDate } from "@/lib/format";
+import { aiActivity, aiRan, eventMarks, type AiAction } from "@/lib/ai/explain";
+import AiActivity from "../ai/AiActivity";
+import { Chips, LABELS, RuleChip, Sparkle, useAiLabels } from "../ai/chips";
+import { setPref } from "../phone/ui";
 import BalanceChart from "./BalanceChart";
 
 const STATUS: Record<ConnectionStatus, { label: string; cls: string }> = {
@@ -64,12 +68,12 @@ const LANG: Record<string, string> = { kn: "Kannada", hi: "Hindi", en: "English"
 
 export default function ControlPanel() {
   const [events, setEvents] = useState<SimEvent[]>([]);
-  const onEvent = useCallback((e: SimEvent) => setEvents((prev) => [e, ...prev].slice(0, 20)), []);
+  const onEvent = useCallback((e: SimEvent) => setEvents((prev) => [e, ...prev].slice(0, 100)), []);
   const { state, status } = useSimulation(onEvent);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchRecentEvents().then(setEvents).catch((e) => setLoadError(String(e.message ?? e)));
+    fetchRecentEvents(100).then(setEvents).catch((e) => setLoadError(String(e.message ?? e)));
   }, []);
 
   // The world is only computed in the browser, once sim_state has arrived.
@@ -108,9 +112,28 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
     return m;
   }, [view]);
   const world = mode === "on" ? onRun : sr.run;
+  const { start, end } = sr.horizon;
   const timeline = useMemo(() => buildTimeline(sr, world), [sr, world]);
   const simDate = view!.simDate;
-  const { start, end } = sr.horizon;
+  const labels = useAiLabels();
+  // the speech and language models run on the server, which reports each use as an event
+  const heard = useMemo(() => {
+    const restarted = events.find((e) => e.type === "restart" && e.payload.scenario === scenarioKey)?.created_at ?? "";
+    return events
+      .filter((e) => e.type === "ai_used" && e.payload.scenario === scenarioKey && e.created_at > restarted)
+      .reverse()
+      .flatMap((e): AiAction[] => {
+        const p = e.payload as { date: string; heard: string | null; by: string; tool: string | null };
+        return [
+          ...(p.heard ? [{ key: `${e.id}h`, date: p.date, who: `AI speech to text (${p.heard === "sarvam" ? "Sarvam" : "Whisper"})`, text: "heard a spoken request" }] : []),
+          ...(p.by === "model" ? [{ key: `${e.id}m`, date: p.date, who: "AI language model", text: `understood a request${p.tool ? `: ${p.tool.replace(/([A-Z])/g, " $1").toLowerCase()}` : ""}` }] : []),
+        ];
+      });
+  }, [events, scenarioKey]);
+  const allAi = useMemo(() => aiActivity(world, end), [world, end]);
+  const aiOff = mode === "off" ? "SafeDebit is off: no AI running" : forecaster === "rules" ? "AI off: rules only" : null;
+  const aiNow = useMemo(() => [...allAi, ...heard].filter((a) => a.date <= simDate && a.date.startsWith(demoMonth)).sort((a, b) => a.date.localeCompare(b.date)), [allAi, heard, simDate, demoMonth]);
+  const foundOn = useMemo(() => new Set(allAi.filter((a) => a.key.includes("|found|")).map((a) => a.date)), [allAi]);
   const moments = useMemo(() => storyMoments(scenarioId, demoMonth), [scenarioId, demoMonth]);
   const isHero = moments.length > 0;
   const moment = moments.findLast((m) => m.date <= simDate);
@@ -280,6 +303,24 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               ))}
             </div>
           </div>
+          <div className="text-xs">
+            <p className="mb-1 font-semibold uppercase tracking-wide text-slate-400">Show AI labels</p>
+            <div className="flex rounded-xl bg-slate-100 p-0.5 font-semibold">
+              {([false, true] as const).map((v) => (
+                <button
+                  key={String(v)}
+                  aria-label={`AI labels ${v ? "on" : "off"}`}
+                  onClick={() => {
+                    setPref(LABELS, v ? null : "off");
+                    run("labels", () => emitEvent("ai_labels", { on: v })); // the phone follows
+                  }}
+                  className={`rounded-lg px-3 py-1 ${labels === v ? "bg-white text-navy shadow" : "text-slate-400"}`}
+                >
+                  {v ? "On" : "Off"}
+                </button>
+              ))}
+            </div>
+          </div>
           <button onClick={ping} disabled={status === "unconfigured" || busy === "ping"} className="rounded-full bg-mist px-4 py-1.5 text-sm font-semibold hover:bg-sky/20 disabled:opacity-40">
             Ping phone
           </button>
@@ -304,6 +345,8 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
           </p>
         )}
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+        {labels && <AiActivity actions={aiNow} today={simDate} start={start} off={aiOff} />}
 
         {/* Scenario picker */}
         <section>
@@ -449,9 +492,14 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                     </span>
                   )}
                   <span className="flex min-h-[18px] flex-col items-center gap-[2px]">
-                    {d.markers.slice(0, 5).map((m, k) => (
-                      <span key={k} className={`h-[6px] w-[6px] rounded-full ${markerClass(m)} ${selected ? "ring-1 ring-white" : ""}`} />
-                    ))}
+                    {labels && foundOn.has(d.date) && <Sparkle className={`h-3 w-3 ${selected ? "text-white" : "text-[#7c3aed]"}`} />}
+                    {d.markers.slice(0, 5).map((m, k) =>
+                      labels && aiRan(world) && (m.kind === "alert" || m.kind === "pace") ? (
+                        <Sparkle key={k} className={`h-3 w-3 ${selected ? "text-white" : "text-[#7c3aed]"}`} />
+                      ) : (
+                        <span key={k} className={`h-[6px] w-[6px] rounded-full ${markerClass(m)} ${selected ? "ring-1 ring-white" : ""}`} />
+                      ),
+                    )}
                   </span>
                   {mode === "on" && riskByDate.has(d.date) && (
                     <span
@@ -472,6 +520,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
                 {l}
               </span>
             ))}
+            {labels && aiRan(world) && (
+              <span className="flex items-center gap-1.5">
+                <Sparkle className="h-3 w-3 text-[#7c3aed]" /> Found or predicted by AI
+              </span>
+            )}
             <span className="ml-auto max-w-xl text-right">
               <b>OFF:</b> {sr.scenario.expected.summary} <b>ON:</b> {sr.scenario.expectedOn}
             </span>
@@ -524,10 +577,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               sdToday
                 .filter((e) => e.type !== "reserve_topped_up" || e.payload?.preDebit)
                 .map((e, i) => (
-                  <p key={i} className={`mt-2 rounded-xl p-2 text-xs ${e.type === "mandate_paid_from_reserve" ? "bg-emerald-50 text-emerald-800" : e.type.startsWith("bridge") ? "bg-indigo-50 text-indigo-800" : e.type === "shortfall_predicted" ? "bg-orange-50 text-orange-800" : e.type === "spending_pace" ? "bg-yellow-50 text-yellow-900" : "bg-slate-50 text-slate-700"}`}>
+                  <div key={i} className={`mt-2 rounded-xl p-2 text-xs ${e.type === "mandate_paid_from_reserve" ? "bg-emerald-50 text-emerald-800" : e.type.startsWith("bridge") ? "bg-indigo-50 text-indigo-800" : e.type === "shortfall_predicted" ? "bg-orange-50 text-orange-800" : e.type === "spending_pace" ? "bg-yellow-50 text-yellow-900" : "bg-slate-50 text-slate-700"}`}>
+                    <Chips still marks={eventMarks(e, world)} className="mb-1" />
                     <b>{e.type === "spending_pace" ? "spending heads-up" : e.type.replaceAll("_", " ")}</b>
                     {e.stage ? ` (${e.stage})` : ""}: {e.message}
-                  </p>
+                  </div>
                 ))}
 
             {view!.actionsToday.map((r) => {
@@ -535,6 +589,11 @@ function Workspace({ state, status, events }: { state: SimState; status: Connect
               return (
                 line && (
                   <p key={r.action.key} className={`mt-2 rounded-xl p-2 text-xs ${r.ok ? "bg-fuchsia-50 text-fuchsia-900" : "bg-red-50 text-red-800"}`}>
+                    {r.action.kind === "payment" && (
+                      <span className="mb-1 block">
+                        <RuleChip label="payment safety check" />
+                      </span>
+                    )}
                     <b>user · {r.action.kind.replace("_", " ")}</b>: {line.text}
                   </p>
                 )

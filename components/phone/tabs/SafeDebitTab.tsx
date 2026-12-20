@@ -13,6 +13,8 @@ import Goals from "../Goals";
 import InsightsCard from "../InsightsCard";
 import { AskBar, useAsk, useMic } from "../useAsk";
 import { SectionTitle, Skeleton } from "../ui";
+import { aiRan, detectorMark, requestMarks, riskMark, type AskAi, type Marks } from "@/lib/ai/explain";
+import { AiChip, Chips } from "../../ai/chips";
 
 const TYPE_LABEL: Record<string, string> = { EMI: "EMI", SIP: "SIP", insurance: "Insurance", utility: "Bill", subscription: "Subscription" };
 const CHIP: Record<NonNullable<UpcomingDue["status"]>, { label: string; cls: string }> = {
@@ -30,7 +32,7 @@ type Props = {
   focusAsk: number;
   act: (a: UserAction) => Promise<ActionResult>;
   /** a request to pay, split or save: opens the confirmation sheet (null = listen first) */
-  onIntent: (i: Intent | null) => void;
+  onIntent: (i: Intent | null, ai?: AskAi) => void;
 };
 
 export default function SafeDebitTab({ view, lang, voiceOn, focusAsk, act, onIntent }: Props) {
@@ -106,9 +108,12 @@ export default function SafeDebitTab({ view, lang, voiceOn, focusAsk, act, onInt
                 </span>
                 {u.status && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${CHIP[u.status].cls}`}>{CHIP[u.status].label}</span>}
                 {u.riskLevel && u.risk !== undefined && u.status !== "paused" && (
-                  <span className={`text-[10px] font-semibold ${u.riskLevel === "high" ? "text-bad" : u.riskLevel === "medium" ? "text-[#b07d00]" : "text-muted"}`}>
-                    {u.riskLevel} risk if nothing is done · {Math.round(u.risk * 100)}%
-                  </span>
+                  <>
+                    <span className={`text-[10px] font-semibold ${u.riskLevel === "high" ? "text-bad" : u.riskLevel === "medium" ? "text-[#b07d00]" : "text-muted"}`}>
+                      {u.riskLevel} risk if nothing is done · {Math.round(u.risk * 100)}%
+                    </span>
+                    <DueRisk view={view} due={u} />
+                  </>
                 )}
               </span>
             </li>
@@ -131,6 +136,7 @@ export default function SafeDebitTab({ view, lang, voiceOn, focusAsk, act, onInt
                     </span>
                     <span className="text-[11px] font-bold text-navy">{Math.round(c.confidence * 100)}% sure</span>
                   </div>
+                  {aiRan(view.run) && <Chips className="my-1" marks={{ ai: [detectorMark(c)], rules: [] }} />}
                   <p className="mt-0.5 text-xs text-muted">{c.reason}</p>
                   <p className={`mt-1 text-[11px] font-semibold ${kept ? "text-[#128a55]" : "text-muted"}`}>{kept ? "Planned for: kept safe before it's due" : "Not used for planning"}</p>
                 </li>
@@ -166,21 +172,28 @@ export default function SafeDebitTab({ view, lang, voiceOn, focusAsk, act, onInt
       )}
 
       <div ref={askRef}>
-        <AskSafeDebit friend={friendsOf(view.run, view.simDate)[0]} lang={lang} voiceOn={voiceOn} onIntent={onIntent} />
+        <AskSafeDebit view={view} friend={friendsOf(view.run, view.simDate)[0]} lang={lang} voiceOn={voiceOn} onIntent={onIntent} />
       </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-type Msg = { role: "user" | "bot"; text: string; meta?: string; list?: { date: string; name: string; amount: number }[] };
+function DueRisk({ view, due }: { view: SimView; due: UpcomingDue }) {
+  if (!aiRan(view.run)) return null;
+  const s = view.run.daily[view.simDate]?.statuses.find((x) => x.mandateId === due.mandate.id && x.date === due.date && x.retry === due.retry);
+  const mark = s && riskMark(view.run, view.simDate, s.key);
+  return mark ? <AiChip mark={{ ...mark, label: "risk" }} /> : null; // the score is on the line above
+}
+
+type Msg = { role: "user" | "bot"; text: string; marks?: Marks; meta?: string; list?: { date: string; name: string; amount: number }[] };
 const SUGGESTIONS: Record<Lang, string[]> = {
   en: ["Can I spend ₹3,000 on shopping this weekend?", "How much did I spend on Swiggy last month?", "Will my EMI go through this month?", "How much is kept safe for my dues?", "Send ₹500 to {friend} for dinner"],
   hi: ["क्या मैं इस वीकेंड 3,000 रुपये खर्च कर सकता हूँ?", "पिछले महीने Swiggy पर कितना खर्च हुआ?", "क्या इस महीने मेरी EMI कट जाएगी?", "मेरी किस्तों के लिए कितना पैसा सुरक्षित है?", "{friend} को डिनर के लिए 500 रुपये भेजो"],
   kn: ["ಈ ವಾರಾಂತ್ಯ ನಾನು 3,000 ರೂಪಾಯಿ ಖರ್ಚು ಮಾಡಬಹುದೇ?", "ಕಳೆದ ತಿಂಗಳು Swiggy ಗೆ ಎಷ್ಟು ಖರ್ಚಾಯಿತು?", "ಈ ತಿಂಗಳು ನನ್ನ EMI ಪಾವತಿಯಾಗುತ್ತದೆಯೇ?", "ನನ್ನ ಪಾವತಿಗಳಿಗೆ ಎಷ್ಟು ಹಣ ಮೀಸಲಿದೆ?", "{friend} ಗೆ ಊಟಕ್ಕೆ 500 ರೂಪಾಯಿ ಕಳುಹಿಸಿ"],
 };
 
-function AskSafeDebit({ friend, lang, voiceOn, onIntent }: { friend?: string; lang: Lang; voiceOn: boolean; onIntent: (i: Intent) => void }) {
+function AskSafeDebit({ view, friend, lang, voiceOn, onIntent }: { view: SimView; friend?: string; lang: Lang; voiceOn: boolean; onIntent: (i: Intent, ai?: AskAi) => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
   const ask = useAsk(lang);
@@ -200,10 +213,10 @@ function AskSafeDebit({ friend, lang, voiceOn, onIntent }: { friend?: string; la
       const r = await ask(p);
       if (p.audio) add({ role: "user", text: r.transcript });
       if (r.kind === "intent") {
-        add({ role: "bot", text: "Please check the details and confirm." });
-        onIntent(r.intent);
+        add({ role: "bot", text: "Please check the details and confirm.", marks: requestMarks(r.ai, { intent: r.intent.kind }, view) });
+        onIntent(r.intent, r.ai);
       } else {
-        add({ role: "bot", text: r.answer, list: r.list, meta: `${r.tool}${r.source === "template" ? " · exact answer" : ""}` });
+        add({ role: "bot", text: r.answer, marks: requestMarks(r.ai, { tool: r.tool }, view), list: r.list, meta: `${r.tool}${r.source === "template" ? " · exact answer" : ""}` });
         if (voiceOn) speak(r.answer, r.lang, r.english);
       }
     } catch (e) {
@@ -230,7 +243,8 @@ function AskSafeDebit({ friend, lang, voiceOn, onIntent }: { friend?: string; la
           </div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+          <div key={i} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+            {m.marks && <Chips marks={m.marks} className="mb-1 mt-1" />}
             <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm ${m.role === "user" ? "rounded-br-md bg-sky text-white" : m.meta === "error" ? "rounded-bl-md bg-bad/10 text-bad" : "rounded-bl-md bg-page text-ink"}`}>
               {m.text}
               {m.list && (

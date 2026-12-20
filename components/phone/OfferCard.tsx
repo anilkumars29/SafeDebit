@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import type { Offer } from "@/lib/sim";
+import type { Offer, SimView } from "@/lib/sim";
+import { offerMarks } from "@/lib/ai/explain";
 import { inr, shortDate } from "@/lib/format";
+import { Chips, useGlow } from "../ai/chips";
 
 /**
  * Bridge offer (with Key Fact Statement), safe-EMI check, SIP pause or date move.
  * `waiting` = the simulation is paused until the user answers here.
  */
-export default function OfferCard({ offer, waiting, onDecide }: { offer: Offer; waiting: boolean; onDecide: (value: "accept" | "decline") => Promise<void> }) {
+export default function OfferCard({ offer, run, waiting, onDecide }: { offer: Offer; run: SimView["run"]; waiting: boolean; onDecide: (value: "accept" | "decline") => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const marks = offerMarks(offer, run);
+  const glow = useGlow(`offer|${run.spec.persona.id}|${offer.key}`, marks.ai.length > 0);
   const decide = async (v: "accept" | "decline") => {
     setBusy(v);
     setErr(null);
@@ -37,7 +41,8 @@ export default function OfferCard({ offer, waiting, onDecide }: { offer: Offer; 
     offer.kind === "bridge" ? "border-sky/40 bg-white shadow-sm" : offer.kind === "autopay" || confirm ? "border-sky/40 bg-mist" : "border-warn/50 bg-warn/10";
 
   return (
-    <section className={`rounded-2xl border p-4 ${tone}`}>
+    <section className={`rounded-2xl border p-4 ${tone} ${glow}`}>
+      <Chips marks={marks} />
       <p className="text-xs font-bold uppercase tracking-wide text-navy/60">{title}</p>
       <p className="mt-1 text-sm font-medium text-navy">{offer.message}</p>
 

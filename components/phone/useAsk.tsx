@@ -1,15 +1,18 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import type { AskAi } from "@/lib/ai/explain";
 import type { Intent } from "@/lib/pay/resolve";
 import type { Turn } from "@/lib/ask/spending";
 import { startRecording, type Recording } from "@/lib/voice/client";
 import type { Lang } from "@/lib/voice/templates";
 import { Icon, Sheet, setPref, usePref } from "./ui";
 
-export type AskReply =
+/** `ai` = which AI had a part in hearing and understanding it */
+export type AskReply = { ai?: AskAi } & (
   | { kind: "answer"; transcript: string; lang: Lang; tool: string; answer: string; /** the same answer in English, for a phone with no voice in this language */ english: string; source: "llm" | "template"; list?: { date: string; name: string; amount: number }[] }
-  | { kind: "intent"; transcript: string; lang: Lang; intent: Intent };
+  | { kind: "intent"; transcript: string; lang: Lang; intent: Intent }
+);
 
 /** One conversation with /api/ask. Remembers the last spending question, so follow-ups keep their subject. */
 export function useAsk(lang: Lang) {

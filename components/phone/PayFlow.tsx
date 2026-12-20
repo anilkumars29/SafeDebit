@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { SimView } from "@/lib/sim";
 import { friendsOf } from "@/lib/sim/story";
 import { MAX_ACTION, type ActionResult, type UserAction } from "@/lib/actions/types";
@@ -11,12 +11,14 @@ import { inr, shortDate } from "@/lib/format";
 import type { Lang } from "@/lib/voice/templates";
 import { AskBar, useAsk, useMic } from "./useAsk";
 import { Icon, Sheet } from "./ui";
+import { requestMarks, type AskAi, type Marks } from "@/lib/ai/explain";
+import { Chips, useGlow } from "../ai/chips";
 
 /** Shown on screen on purpose, so nobody types a real PIN. It is checked here and never sent or stored. */
 const DEMO_PIN = "1234";
 
 type Act = (a: UserAction) => Promise<ActionResult>;
-type Props = { view: SimView; lang: Lang; voiceOn: boolean; intent: Intent | null; onClose: () => void; act: Act };
+type Props = { view: SimView; lang: Lang; voiceOn: boolean; intent: Intent | null; /** which AI heard or understood `intent`, when it came from a sentence */ ai?: AskAi; onClose: () => void; act: Act };
 
 /** Example requests with people this user really pays. */
 const examples = (view: SimView) => {
@@ -32,14 +34,16 @@ const secondary = "w-full rounded-2xl bg-mist py-3.5 font-bold text-navy active:
  * everything is matched, checked and confirmed on screen before anything is saved.
  * Mounted fresh for every request (key), so state never leaks between two payments.
  */
-export default function PayFlow({ view, lang, voiceOn, intent: first, onClose, act }: Props) {
+export default function PayFlow({ view, lang, voiceOn, intent: first, ai: firstAi, onClose, act }: Props) {
   const [intent, setIntent] = useState<Intent | null>(first);
+  const [ai, setAi] = useState(firstAi);
   const [heard, setHeard] = useState("");
   const [done, setDone] = useState<string | null>(null);
   const common = { view, lang, voiceOn, act, onDone: setDone };
   const title = done ? "Done" : !intent ? "Pay by voice" : { send: "Send money", bill: "Pay a bill", split: "Split a bill", goal: "New savings goal" }[intent.kind];
   return (
     <Sheet open onClose={onClose} title={title}>
+      {intent && !done && <Understood view={view} intent={intent} ai={ai} />}
       {heard && !done && <p className="mb-3 rounded-xl bg-page px-3 py-2 text-xs text-muted">You said: “{heard}”</p>}
       {done ? (
         <div className="text-center">
@@ -57,7 +61,8 @@ export default function PayFlow({ view, lang, voiceOn, intent: first, onClose, a
           view={view}
           lang={lang}
           voiceOn={voiceOn}
-          onIntent={(i, t) => {
+          onIntent={(i, t, by) => {
+            setAi(by);
             setHeard(t);
             setIntent(i);
           }}
@@ -75,9 +80,20 @@ export default function PayFlow({ view, lang, voiceOn, intent: first, onClose, a
   );
 }
 
-function Listen({ view, lang, voiceOn, onIntent }: { view: SimView; lang: Lang; voiceOn: boolean; onIntent: (i: Intent, transcript: string) => void }) {
+/** Which AI heard or understood the request, and what plain code does with it. */
+function Understood({ view, intent, ai }: { view: SimView; intent: Intent; ai?: AskAi }) {
+  const marks = requestMarks(ai, { intent: intent.kind }, view);
+  const glow = useGlow(`request|${useId()}`, marks.ai.length > 0);
+  return (
+    <div className={`mx-1 mb-3 mt-2 rounded-2xl p-1.5 ${glow}`}>
+      <Chips marks={marks} className="" />
+    </div>
+  );
+}
+
+function Listen({ view, lang, voiceOn, onIntent }: { view: SimView; lang: Lang; voiceOn: boolean; onIntent: (i: Intent, transcript: string, ai?: AskAi) => void }) {
   const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<{ q: string; a: string } | null>(null);
+  const [reply, setReply] = useState<{ q: string; a: string; marks: Marks } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const ask = useAsk(lang);
   const send = async (p: { text?: string; audio?: string }) => {
@@ -86,8 +102,8 @@ function Listen({ view, lang, voiceOn, onIntent }: { view: SimView; lang: Lang; 
     setReply(null);
     try {
       const r = await ask(p);
-      if (r.kind === "intent") return onIntent(r.intent, r.transcript);
-      setReply({ q: r.transcript, a: r.answer });
+      if (r.kind === "intent") return onIntent(r.intent, r.transcript, r.ai);
+      setReply({ q: r.transcript, a: r.answer, marks: requestMarks(r.ai, { tool: r.tool }, view) });
       if (voiceOn) speak(r.answer, r.lang, r.english);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -101,6 +117,7 @@ function Listen({ view, lang, voiceOn, onIntent }: { view: SimView; lang: Lang; 
       <p className="text-sm text-muted">Tap the mic and say who and how much, in English, ಕನ್ನಡ or हिन्दी. You always confirm before anything is paid.</p>
       {reply ? (
         <div className="mt-3 rounded-2xl bg-page p-3 text-sm">
+          <Chips marks={reply.marks} />
           <p className="text-xs text-muted">“{reply.q}”</p>
           <p className="mt-1 text-ink">{reply.a}</p>
         </div>

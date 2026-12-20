@@ -95,3 +95,21 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fade { animation: fade-in 220ms ease-out; }
+
+/* AI labels: blue to violet. White text is at least 5.7:1 on either end */
+.ai-badge { background: linear-gradient(90deg, #1d4ed8, #7c3aed); }
+@keyframes ai-glow {
+  0% { box-shadow: 0 0 0 0 rgba(29, 78, 216, 0); }
+  35% { box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.55), 0 0 26px 6px rgba(124, 58, 237, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0); }
+}
+@keyframes ai-pulse {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  40% { transform: scale(1.08); filter: brightness(1.25); }
+}
+.ai-glow { animation: ai-glow 1.2s ease-in-out 1; }
+.ai-glow .ai-badge { animation: ai-pulse 1.2s ease-in-out 1; }
+.ai-icon-lit { animation: ai-glow 1.2s ease-in-out 1, ai-pulse 1.2s ease-in-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  .ai-glow, .ai-glow .ai-badge, .ai-icon-lit { animation: none; }
+}

@@ -59,6 +59,10 @@ All scenarios run in the current month (December 2026). "Day 5" means 5 December
 33. Pay a person, pay a bill or split a bill by voice: confirmation, a warning before kept money is used, and a demo PIN.
 34. Savings goals in the wallet, filled only after dues are covered and only when you approve.
 
+**AI badges (Group O)**
+35. A purple **AI** chip wherever an AI model did the work, with a "Why?" sheet, and a grey **Rule** chip where plain rules did.
+36. An AI activity strip on the panel, and a switch to hide all labels.
+
 ---
 
 ## How to read each test
@@ -805,6 +809,59 @@ The heads-up also appears for Arjun (day 10), Kavya (day 8), Neha (day 8) and Di
 3. Set **Ask on phone** again and click **↺ Restart story**.
 
 **If any step is different:** tell me the step number, what you said or typed, and what the screen showed.
+
+---
+
+## Group O. AI badges
+
+**Reset:** use the standard clean state with **12. Priya: the full story**, in December 2026, then **↺ Restart story**.
+
+### O1. The badge and the glow (day 1)
+- **Start:** phone on Home, panel beside it.
+- **Do:**
+  - Look at the rent card and the yellow alert as they appear.
+- **Pass:** both show a blue-to-violet **✦ AI** chip ("detected rent", "predicted a shortfall") and glow once for about a second. If your iPhone has Reduce Motion on, there is no glow.
+- **If not:** check that **Show AI labels** is On in the panel header.
+
+### O2. The "Why?" sheet
+- **Do:**
+  - Tap **AI detected rent**.
+- **Pass:** it names the regular payment detector, says "over 99% sure", and lists: paid ₹12,000 between the 3rd and 6th for 6 months, same amount every month, almost the same day.
+
+### O3. AI and rules on one card (day 2)
+- **Do:**
+  - Tap **Yes** on the rent card. Click **Next moment ⏭**.
+- **Pass:** the bridge card shows **AI predicted the shortfall** and a grey **Rule: bridge eligibility**.
+
+### O4. Panel strip
+- **Pass on day 2:** the AI icon is lit and glows as the day opens. The feed has "Day 2 · AI risk model · 53% chance the ₹8,500 EMI on 5 Dec fails if nothing is done". The counter shows AI actions so far this month. Timeline days with AI finds have a small sparkle.
+- **Do:**
+  - Go to day 6.
+- **Pass:** the icon dims, because no AI alert belongs to that day.
+
+### O5. AI off
+- **Do:**
+  - Set **Forecaster: Rules**, then back to **AI**.
+- **Pass:** with Rules the icon is grey, the strip says "AI off: rules only", and no AI chip is left on the panel or on the phone's cards. With AI they come back.
+
+### O6. Rules are never called AI (day 9)
+- **Do:**
+  - Go to the Safe EMI check on day 9.
+- **Pass:** the card shows only **Rule: safe EMI maths**.
+
+### O7. Spending heads-up (day 14)
+- **Pass:** the card shows **AI noticed faster spending** and glows. "Why?" says this model doesn't give a percentage, and shows ₹12,566 against the usual ₹2,160.
+
+### O8. Voice and requests (uses a little Sarvam credit)
+- **Do:**
+  - On day 21, tap **Pay by voice** and speak the request. Then try it again by typing it.
+- **Pass:** spoken: **AI heard your voice**. Typed: **Rule: known sentence**, because plain code understood it. An unusual sentence shows **AI understood your request**.
+- **Pass:** while an alert is spoken in Sarvam's voice, a small **AI voice** chip shows at the bottom. If the phone's built-in voice speaks, it says **Rule: the phone's own voice**.
+
+### O9. Clean view
+- **Do:**
+  - Click **Show AI labels: Off** on the panel, then **On**.
+- **Pass:** every AI and Rule label disappears on both screens, then returns. The phone also has this switch in Settings.
 
 ---
 

@@ -1,12 +1,17 @@
 import type { SdEvent } from "@/lib/sim";
 import type { PaceFacts } from "@/lib/ai/spendingPace";
+import { paceMark } from "@/lib/ai/explain";
 import { shortDate } from "@/lib/format";
+import { Chips, useGlow } from "../ai/chips";
 
 /** Spending heads-up. Information only: neither button limits or blocks anything. */
 export default function PaceCard({ event, onSeen, onShowSpending }: { event: SdEvent; onSeen: () => void; onShowSpending: (from: string) => void }) {
-  const { cycleStart } = event.payload!.pace as PaceFacts;
+  const facts = event.payload!.pace as PaceFacts;
+  const { cycleStart } = facts;
+  const glow = useGlow(`pace|${event.date}|${facts.spent}`, true);
   return (
-    <section className="rounded-2xl border border-sky/40 bg-white p-4 shadow-sm">
+    <section className={`rounded-2xl border border-sky/40 bg-white p-4 shadow-sm ${glow}`}>
+      <Chips marks={{ ai: [paceMark(facts)], rules: [] }} />
       <p className="flex justify-between text-xs font-bold uppercase tracking-wide text-navy/60">
         Spending heads-up <span className="font-semibold normal-case tracking-normal text-muted">{shortDate(event.date)}</span>
       </p>

@@ -116,6 +116,18 @@ describe("listening", () => {
   afterEach(() => (vi.unstubAllGlobals(), vi.unstubAllEnvs(), vi.restoreAllMocks()));
   const hear = async (lang: "en" | "kn" | "hi") => (await import("../server/speech")).transcribe(Buffer.from("x"), "audio/wav", lang);
 
+  it("tells the AI label which model heard it, and nothing when neither could", async () => {
+    const { transcribe } = await import("../server/speech");
+    const by: string[] = [];
+    const hearBy = () => transcribe(Buffer.from("x"), "audio/wav", "kn", (m) => by.push(m));
+    await hearBy();
+    sarvam = 402;
+    await hearBy();
+    groq = () => 429;
+    await hearBy().catch(() => {});
+    expect(by).toEqual(["sarvam", "whisper"]);
+  });
+
   it("Sarvam first", async () => {
     expect(await hear("kn")).toEqual({ transcript: "from sarvam", lang: "hi" });
     expect(calls.map((c) => c.host)).toEqual(["api.sarvam.ai"]);

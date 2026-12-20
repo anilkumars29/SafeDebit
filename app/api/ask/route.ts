@@ -1,7 +1,8 @@
 import { unstable_cache } from "next/cache";
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { HELP, understand } from "@/lib/ask/understand";
-import { loadWorld } from "@/lib/server/world";
+import type { AskAi } from "@/lib/ai/explain";
+import { loadWorld, serverSupabase } from "@/lib/server/world";
 import { transcribe } from "@/lib/server/speech";
 import { phrase, pickTool } from "@/lib/server/groq";
 import { keepsNumbers, runTool } from "@/lib/ask/tools";
@@ -32,17 +33,24 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as { audio?: string; mime?: string; text?: string; lang?: Lang; prev?: unknown };
     let lang: Lang = LANGS.includes(body.lang as Lang) ? (body.lang as Lang) : "en";
     let transcript = (body.text ?? "").trim().slice(0, 500);
+    const ai: AskAi = { heard: null, by: "code", phrased: false }; // which AI had a part, for the labels on screen
     if (!transcript && body.audio) {
-      const said = await transcribe(Buffer.from(body.audio, "base64"), body.mime ?? "audio/wav", lang);
+      const said = await transcribe(Buffer.from(body.audio, "base64"), body.mime ?? "audio/wav", lang, (model) => (ai.heard = model));
       transcript = said.transcript.trim();
       lang = said.lang;
     }
     if (!transcript) return Response.json({ error: "I didn't catch that. Please try again." }, { status: 400 });
 
-    const { view } = await loadWorld();
+    const { view, scenarioKey } = await loadWorld();
     const prev = asTurn(body.prev);
     const heard = await understand(transcript, view, prev, () => once(["pick", view.simDate, prev, tidy(transcript)], () => pickTool(transcript, view.simDate, prev)));
-    if (!heard.call) return Response.json({ kind: "answer", transcript, lang, tool: "help", args: {}, facts: {}, answer: HELP[lang], english: HELP.en, source: "template" });
+    ai.by = heard.by;
+    if (ai.heard || ai.by === "model") {
+      // tells the panel's activity strip; only a label, so it runs afterwards and may fail
+      const payload = { scenario: scenarioKey, date: view.simDate, heard: ai.heard, by: ai.by, tool: heard.call?.name ?? null };
+      after(async () => void (await serverSupabase().from("sim_events").insert({ type: "ai_used", payload })));
+    }
+    if (!heard.call) return Response.json({ ai, kind: "answer", transcript, lang, tool: "help", args: {}, facts: {}, answer: HELP[lang], english: HELP.en, source: "template" });
     const asked = heard.call;
     const intent = toIntent(asked.name, asked.args);
     if (intent) {
@@ -53,7 +61,7 @@ export async function POST(req: NextRequest) {
         else if (intent.kind === "split") delete intent.total;
         else if (intent.kind === "goal") delete intent.target;
       }
-      return Response.json({ kind: "intent", transcript, lang, intent });
+      return Response.json({ ai, kind: "intent", transcript, lang, intent });
     }
     const pick = keepSubject(prev, { tool: asked.name, args: asked.args });
     const result = runTool(view, pick.tool, pick.args);
@@ -66,12 +74,13 @@ export async function POST(req: NextRequest) {
         if (phrased && keepsNumbers(phrased, result)) {
           answer = phrased;
           source = "llm";
+          ai.phrased = true;
         }
       } catch {
         // keep the deterministic answer
       }
     }
-    return Response.json({ kind: "answer", transcript, lang, list: result.list, tool: result.tool, args: pick.args, facts: result.facts, answer, english: lang === "en" ? answer : result.fallback.en, source });
+    return Response.json({ ai, kind: "answer", transcript, lang, list: result.list, tool: result.tool, args: pick.args, facts: result.facts, answer, english: lang === "en" ? answer : result.fallback.en, source });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
   }

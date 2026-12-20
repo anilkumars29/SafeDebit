@@ -12,8 +12,10 @@ import { shortDate } from "@/lib/format";
 import type { ActionResult, UserAction } from "@/lib/actions/types";
 import type { Intent } from "@/lib/pay/resolve";
 import PayFlow from "./PayFlow";
+import type { AskAi } from "@/lib/ai/explain";
+import { LABELS, resetGlow, SpeakingChip } from "../ai/chips";
 import Toast, { type ToastData } from "./Toast";
-import { Icon, usePref } from "./ui";
+import { Icon, setPref, usePref } from "./ui";
 import HomeTab from "./tabs/HomeTab";
 import SafeDebitTab from "./tabs/SafeDebitTab";
 import HistoryTab, { type HistoryFocus } from "./tabs/HistoryTab";
@@ -43,7 +45,7 @@ export default function PhoneApp() {
   const [paceSeen, setPaceSeen] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   // the open pay / split / goal sheet; the number makes every request start fresh
-  const [flow, setFlow] = useState<{ n: number; intent: Intent | null } | null>(null);
+  const [flow, setFlow] = useState<{ n: number; intent: Intent | null; ai?: AskAi } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((t: ToastData) => {
@@ -60,12 +62,14 @@ export default function PhoneApp() {
       if (e.type === "restart") {
         stopSpeaking();
         spoken.current.clear();
+        resetGlow();
         setPaceSeen(null);
         setTab("home");
         setFlow(null);
         setReplay((n) => n + 1);
         return;
       }
+      if (e.type === "ai_labels") return setPref(LABELS, e.payload.on === false ? "off" : null);
       if (e.type !== "ping") return;
       const p = e.payload as Partial<PingPayload>;
       const latency = p.sent_at ? Date.now() - p.sent_at : null;
@@ -77,7 +81,7 @@ export default function PhoneApp() {
 
   const { state, status } = useSimulation(onEvent);
   const { view, scenarioKey, preview } = useWorld(state);
-  const openFlow = (intent: Intent | null) => setFlow((f) => ({ n: (f?.n ?? 0) + 1, intent }));
+  const openFlow = (intent: Intent | null, ai?: AskAi) => setFlow((f) => ({ n: (f?.n ?? 0) + 1, intent, ai }));
   const realAlerts = state?.real_alerts === true;
   /** The only way this phone changes money: ask the simulator first, then save, then send real alerts if they are on. */
   const act = async (a: UserAction): Promise<ActionResult> => {
@@ -203,7 +207,9 @@ export default function PhoneApp() {
         <p className="pt-6 text-center text-[11px] text-muted">Prototype for Paytm Build for India</p>
       </main>
 
-      {flow && view && <PayFlow key={flow.n} view={view} lang={lang} voiceOn={voiceOn} intent={flow.intent} onClose={() => setFlow(null)} act={act} />}
+      {flow && view && <PayFlow key={flow.n} view={view} lang={lang} voiceOn={voiceOn} intent={flow.intent} ai={flow.ai} onClose={() => setFlow(null)} act={act} />}
+
+      <SpeakingChip />
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[480px] border-t border-slate-100 bg-white/95 backdrop-blur">
         <ul className="grid grid-cols-4 pt-1.5">

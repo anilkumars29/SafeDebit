@@ -8,6 +8,8 @@ import { friendsOf } from "@/lib/sim/story";
 import OfferCard from "../OfferCard";
 import PaceCard from "../PaceCard";
 import { SavingsOffer } from "../Goals";
+import { eventMarks } from "@/lib/ai/explain";
+import { Chips, useGlow } from "../../ai/chips";
 import type { ActionResult, UserAction } from "@/lib/actions/types";
 import { Icon, SectionTitle, Sheet, Skeleton } from "../ui";
 import type { Tab } from "../PhoneApp";
@@ -60,19 +62,15 @@ export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pa
         </div>
       ))}
 
-      {alert && (
-        <div role="status" className="rounded-2xl border border-warn/40 bg-warn/15 px-4 py-3 text-sm text-ink">
-          <p className="font-semibold">{alert.message}</p>
-        </div>
-      )}
+      {alert && <ShortfallAlert key={alert.message} event={alert} run={view.run} />}
 
       {offers.map(({ offer, waiting }) => (
-        <OfferCard key={offer.key} offer={offer} waiting={waiting} onDecide={(v) => onDecide(offer, v)} />
+        <OfferCard key={offer.key} offer={offer} run={view.run} waiting={waiting} onDecide={(v) => onDecide(offer, v)} />
       ))}
 
       {pace && <PaceCard event={pace} onSeen={onPaceSeen} onShowSpending={onShowSpending} />}
 
-      {sd?.savings.map((c) => <SavingsOffer key={`${c.goalId}-${c.cycle}`} card={c} date={view.simDate} act={act} />)}
+      {sd?.savings.map((c) => <SavingsOffer key={`${c.goalId}-${c.cycle}`} card={c} view={view} date={view.simDate} act={act} />)}
 
       {/* SafeDebit hero card */}
       {sd?.active ? (
@@ -169,6 +167,17 @@ export default function HomeTab({ view, offers, onDecide, go, onAsk, voiceOn, pa
           OK
         </button>
       </Sheet>
+    </div>
+  );
+}
+
+function ShortfallAlert({ event, run }: { event: SdEvent; run: SimView["run"] }) {
+  const marks = eventMarks(event, run);
+  const glow = useGlow(`alert|${event.date}|${event.message}`, marks.ai.length > 0);
+  return (
+    <div role="status" className={`rounded-2xl border border-warn/40 bg-warn/15 px-4 py-3 text-sm text-ink ${glow}`}>
+      <Chips marks={marks} />
+      <p className="font-semibold">{event.message}</p>
     </div>
   );
 }

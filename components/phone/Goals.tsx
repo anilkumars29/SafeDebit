@@ -7,14 +7,18 @@ import type { Goal, SavingsCard } from "@/lib/goals/plan";
 import { insightsFor } from "@/lib/ai/insights";
 import { planText } from "@/lib/voice/phase7";
 import { inr, shortDate } from "@/lib/format";
+import { forecastMark } from "@/lib/ai/explain";
 import { SectionTitle, Sheet } from "./ui";
+import { Chips, useGlow } from "../ai/chips";
 
 type Act = (a: UserAction) => Promise<ActionResult>;
 
 /** "Safe to save" after dues are covered. Nothing moves until the user taps Approve. */
-export function SavingsOffer({ card, date, act }: { card: SavingsCard; date: string; act: Act }) {
+export function SavingsOffer({ card, view, date, act }: { card: SavingsCard; view: SimView; date: string; act: Act }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const forecast = forecastMark(view);
+  const glow = useGlow(`save|${card.goalId}|${card.cycle}`, !!forecast);
   const answer = async (approve: boolean) => {
     setBusy(true);
     setErr(null);
@@ -28,7 +32,8 @@ export function SavingsOffer({ card, date, act }: { card: SavingsCard; date: str
     }
   };
   return (
-    <section className="rounded-2xl border border-ok/40 bg-white p-4 shadow-sm">
+    <section className={`rounded-2xl border border-ok/40 bg-white p-4 shadow-sm ${glow}`}>
+      <Chips marks={{ ai: forecast ? [forecast] : [], rules: ["savings maths"] }} />
       <p className="text-xs font-bold uppercase tracking-wide text-navy/60">Safe to save</p>
       <p className="mt-1 text-sm font-medium text-navy">
         Your dues are covered. You can move {inr(card.amount)} to {card.name} now.
@@ -52,7 +57,7 @@ export default function Goals({ view, act, onNew }: { view: SimView; act: Act; o
   return (
     <div className="space-y-3">
       {sd.savings.map((c) => (
-        <SavingsOffer key={`${c.goalId}-${c.cycle}`} card={c} date={view.simDate} act={act} />
+        <SavingsOffer key={`${c.goalId}-${c.cycle}`} card={c} view={view} date={view.simDate} act={act} />
       ))}
       <div className="card p-4">
         <SectionTitle
